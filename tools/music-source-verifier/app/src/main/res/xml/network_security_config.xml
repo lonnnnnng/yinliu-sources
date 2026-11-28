@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <!-- long: 平台会下发 HTTP 音频 CDN 地址；账号解析请求仍只准 HTTPS，播放器不向 CDN 转发账号 Cookie。 -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">kuwo.cn</domain>
+        <domain includeSubdomains="true">music.126.net</domain>
+        <domain includeSubdomains="true">kugou.com</domain>
+        <domain includeSubdomains="true">migu.cn</domain>
+        <domain includeSubdomains="true">qqmusic.qq.com</domain>
+    </domain-config>
+</network-security-config>

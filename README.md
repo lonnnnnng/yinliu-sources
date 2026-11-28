@@ -4,6 +4,8 @@
 
 这两个源在音流的QuickJS宿主内运行，由手机直接请求对应平台，不需要部署music-lib、KuGouMusicApi或Node服务。搜索、歌单和曲目元数据由音流内容源提供，JS脚本负责播放地址解析。单文件可运行不代表所有账号、曲目和音质都能取得完整音轨。
 
+需要获取本人登录配置时，可使用[音乐源验证器0.1.1测试版](https://github.com/lonnnnnng/yinliu-sources/releases/tag/verifier-v0.1.1)：支持网页登录、酷狗概念版扫码、“复制网页配置”和“复制酷狗配置”。[发布源码与说明](tools/music-source-verifier/README.md)保留登录、复制和播放验证能力，不包含自动领奖实现；APK使用开发证书签名，新复制按钮尚未完成真机点击验收。
+
 ## 当前版本与能力
 
 | 项目 | 网易云 XEAPI 直连 | 酷狗概念直连 |

@@ -1,0 +1,17 @@
+{
+  "version": "0.1.1",
+  "versionCode": 2,
+  "package": "com.lonng.musicverify",
+  "buildType": "release",
+  "debuggable": false,
+  "signatureType": "Android Debug certificate, experimental distribution",
+  "certificateSha256": "6c8823ff4295d7b29e8e2c58b13c864f795b082255b67c80aa8cb783155e3899",
+  "apkSha256": "05a79f667725a25a45f556599e4ea7ae616acdae57e9ecb8cb557da8f161b8d3",
+  "apkBytes": 5546275,
+  "unitTests": 8,
+  "unitFailures": 0,
+  "playbackFixtures": "passed",
+  "lint": "passed",
+  "deviceAcceptance": false,
+  "rewardClaimImplementationIncluded": false
+}

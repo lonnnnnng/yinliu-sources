@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>本地 LX 脚本宿主</title>
+</head>
+<body>
+<script>
+(() => {
+  'use strict';
+
+  const native = window.NativeBridge;
+  const EVENT_NAMES = Object.freeze({
+    request: 'request', inited: 'inited', updateAlert: 'updateAlert', showConfigView: 'showConfigView',
+  });
+  const handlers = { request: null, config: null };
+  const pendingHttp = new Map();
+  let nextId = 1;
+  let configView = null;
+  let loadedScript = null;
+
+  const toBytes = input => {
+    if (input instanceof Uint8Array) return input;
+    if (ArrayBuffer.isView(input)) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+    if (input instanceof ArrayBuffer) return new Uint8Array(input);
+    if (Array.isArray(input)) return new Uint8Array(input);
+    throw new Error('LX buffer 参数不是二进制数据');
+  };
+  const utf8 = value => new TextEncoder().encode(String(value));
+  const hexToBytes = value => {
+    const source = String(value).replace(/^0x/i, '');
+    if (source.length % 2 || !/^[a-f0-9]*$/i.test(source)) throw new Error('十六进制参数格式错误');
+    return Uint8Array.from(source.match(/.{2}/g) || [], pair => parseInt(pair, 16));
+  };
+  const encodeText = (input, encoding) => {
+    const bytes = toBytes(input);
+    const mode = String(encoding || 'utf8').toLowerCase();
+    if (mode === 'hex') return Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+    if (mode === 'base64') {
+      let binary = '';
+      for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+      return btoa(binary);
+    }
+    if (mode === 'binary') return String.fromCharCode(...bytes);
+    return new TextDecoder().decode(bytes);
+  };
+  const decodeText = (value, encoding) => {
+    const mode = String(encoding || 'utf8').toLowerCase();
+    if (mode === 'hex') return hexToBytes(value);
+    if (mode === 'base64') {
+      const binary = atob(String(value));
+      return Uint8Array.from(binary, character => character.charCodeAt(0));
+    }
+    if (mode === 'binary') return Uint8Array.from(String(value), character => character.charCodeAt(0) & 255);
+    return utf8(value);
+  };
+  const nativeCrypto = (action, data) => {
+    const result = JSON.parse(native.crypto(action, JSON.stringify(data)));
+    if (result && result.error) throw new Error(String(result.error));
+    return result;
+  };
+  const asBytes = value => typeof value === 'string' ? utf8(value) : toBytes(value);
+  const buffer = Object.freeze({
+    from(input, encoding = 'utf8') {
+      return typeof input === 'string' ? decodeText(input, encoding) : toBytes(input);
+    },
+    bufToString(input, encoding = 'utf8') {
+      return encodeText(input, encoding);
+    },
+  });
+  const crypto = Object.freeze({
+    md5(value) { return nativeCrypto('md5', { value: String(value) }); },
+    randomBytes(size) {
+      const count = Math.trunc(Number(size));
+      if (!Number.isFinite(count) || count < 0 || count > 1048576) throw new RangeError('随机字节长度无效');
+      return new Uint8Array(nativeCrypto('randomBytes', { size: count }));
+    },
+    aesEncrypt(input, mode, key, iv) {
+      return new Uint8Array(nativeCrypto('aesEncrypt', {
+        bytes: Array.from(asBytes(input)), mode: String(mode), key: Array.from(asBytes(key)),
+        iv: String(mode).toLowerCase() === 'aes-128-cbc' ? Array.from(asBytes(iv)) : [],
+      }));
+    },
+    rsaEncrypt(input, key) {
+      return new Uint8Array(nativeCrypto('rsaEncrypt', { bytes: Array.from(asBytes(input)), key: String(key) }));
+    },
+  });
+
+  const finishHttp = (id, raw) => {
+    const callback = pendingHttp.get(id);
+    if (!callback) return;
+    pendingHttp.delete(id);
+    let result;
+    try { result = JSON.parse(raw); }
+    catch (_) { callback(new Error('本机网络桥返回格式错误'), null, null); return; }
+    if (result.error) { callback(new Error(result.error), null, null); return; }
+    const wire = result.response;
+    let body = wire.bodyText == null ? '' : wire.bodyText;
+    if (wire.bodyBase64 != null) body = decodeText(wire.bodyBase64, 'base64');
+    else {
+      try { body = JSON.parse(body); } catch (_) {}
+    }
+    const response = {
+      statusCode: wire.statusCode,
+      statusMessage: wire.statusMessage || '',
+      headers: wire.headers || {},
+      body,
+    };
+    callback(null, response, body);
+  };
+
+  globalThis.__lx_http_complete__ = finishHttp;
+  globalThis.__lx_script_loaded__ = () => native.scriptLoaded();
+
+  const lx = {
+    EVENT_NAMES,
+    utils: { crypto, buffer },
+    currentScriptInfo: { name: '音乐源验证器', version: '0.1.0', author: 'long' },
+    version: '2.0.0',
+    env: 'mobile',
+    on(event, handler) {
+      if (typeof handler !== 'function') return Promise.reject(new Error('LX 事件处理器无效'));
+      if (event === EVENT_NAMES.request) handlers.request = handler;
+      else if (event === EVENT_NAMES.showConfigView) handlers.config = handler;
+      else return Promise.reject(new Error('不支持的 LX 事件：' + event));
+      return Promise.resolve();
+    },
+    send(event, data) {
+      if (event === EVENT_NAMES.inited) native.initialized(JSON.stringify(data || {}));
+      else if (event === EVENT_NAMES.updateAlert) native.trace('脚本提示：' + String(data && data.log || '').slice(0, 256));
+      else if (event !== EVENT_NAMES.showConfigView) throw new Error('不支持的 LX 消息：' + event);
+      return Promise.resolve();
+    },
+    request(url, options = {}, callback) {
+      if (typeof callback !== 'function') throw new Error('LX 网络回调无效');
+      const id = nextId++;
+      const normalized = { ...options, headers: {}, method: options.method || 'GET', binary: options.binary === true };
+      for (const [key, value] of Object.entries(options.headers || {})) normalized.headers[key] = String(value);
+      if (typeof options.timeout === 'number') normalized.timeout = Math.min(Math.trunc(options.timeout), 60000);
+      if (options.body instanceof ArrayBuffer || ArrayBuffer.isView(options.body) || Array.isArray(options.body)) {
+        normalized.bodyBase64 = encodeText(options.body, 'base64');
+        delete normalized.body;
+      }
+      pendingHttp.set(id, callback);
+      try { native.request(id, JSON.stringify({ url: String(url), options: normalized })); }
+      catch (error) { pendingHttp.delete(id); callback(error, null, null); }
+      return () => {
+        if (pendingHttp.delete(id)) native.cancel(id);
+      };
+    },
+  };
+  Object.freeze(lx);
+  globalThis.lx = lx;
+
+  globalThis.__lx_reset__ = () => {
+    handlers.request = null;
+    handlers.config = null;
+    configView = null;
+    for (const id of pendingHttp.keys()) native.cancel(id);
+    pendingHttp.clear();
+    document.querySelectorAll('script[data-lx-source]').forEach(script => script.remove());
+    loadedScript = null;
+  };
+  globalThis.__lx_load_script__ = scriptFile => {
+    return new Promise((resolve, reject) => {
+      if (!/^(kuwo|qqmusic|netease|kugou-concept|migu)\.js$/.test(scriptFile)) {
+        reject(new Error('未打包此解析脚本'));
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://appassets.musicverify/assets/scripts/' + scriptFile;
+      script.dataset.lxSource = 'true';
+      script.onload = () => { loadedScript = scriptFile; native.scriptLoaded(); resolve(true); };
+      script.onerror = () => reject(new Error('解析脚本资源加载失败'));
+      document.head.appendChild(script);
+    });
+  };
+  globalThis.__lx_open_config__ = () => {
+    if (!handlers.config) throw new Error('该解析脚本没有 Cookie 配置项');
+    const view = handlers.config();
+    if (!view || !Array.isArray(view.config) || typeof view.onSave !== 'function') throw new Error('解析脚本配置格式无效');
+    configView = view;
+    const safeFields = view.config.map(field => ({
+      key: String(field.key), type: field.type || 'input', title: String(field.title || field.key),
+      value: String(field.value == null ? '' : field.value), description: String(field.description || ''),
+    }));
+    native.configView(JSON.stringify({ id: 1, title: String(view.title || '音源配置'), config: safeFields }));
+  };
+  globalThis.__lx_save_config__ = rawValues => {
+    try {
+      if (!configView) throw new Error('配置未打开');
+      const values = JSON.parse(rawValues);
+      const result = configView.onSave(values);
+      Promise.resolve(result).then(value => native.configSaved(JSON.stringify(value || { result: true })))
+        .catch(error => native.configSaved(JSON.stringify({ result: false, message: String(error.message || error) })));
+    } catch (error) {
+      native.configSaved(JSON.stringify({ result: false, message: String(error.message || error) }));
+    }
+  };
+  globalThis.__lx_invoke_request__ = (id, rawPayload) => {
+    if (!handlers.request) { native.completed(id, JSON.stringify({ ok: false, error: '脚本尚未注册 musicUrl 请求' })); return; }
+    let payload;
+    try { payload = JSON.parse(rawPayload); }
+    catch (_) { native.completed(id, JSON.stringify({ ok: false, error: '歌曲信息 JSON 无效' })); return; }
+    Promise.resolve().then(() => handlers.request.call(lx, payload)).then(value => {
+      native.completed(id, JSON.stringify({ ok: true, url: String(value) }));
+    }).catch(error => {
+      const message = String(error && error.message || error).replace(/(?:token|cookie|signature|sign|key)=([^&;\s]+)/ig, '$1=[已脱敏]');
+      native.completed(id, JSON.stringify({ ok: false, error: message.slice(0, 1200) }));
+    });
+  };
+
+  native.ready();
+})();
+</script>
+</body>
+</html>
