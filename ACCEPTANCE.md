@@ -10,7 +10,7 @@
 
 ## 结论
 
-`music-lib` 共列出 13 个渠道。排除 Apple Music 和 Spotify 后，剩余 11 个渠道；本地脚本包已覆盖这 11 个渠道。脚本文件共 12 个：`sources/` 下 11 个，加根目录 `kugou-concept.js` 1 个。B 站有直连和本机转发两个实现，因此文件数比渠道数多 1。
+`music-lib` 共列出 13 个渠道。排除 Apple Music 和 Spotify 后，剩余 11 个渠道；本地脚本包已覆盖这 11 个渠道。脚本文件共 12 个，全部位于 `sources/`（含酷狗概念直连与网易云 XEAPI 直连）。B 站有直连和本机转发两个实现，因此文件数比渠道数多 1。
 
 汽水源目前是**纯 LX JavaScript 候选实现，但真机验收失败，不能算可用源**。POCO 已导入 `sources/soda.js` 并实际请求，音流显示“汽水公开接口返回空响应或格式无法识别”，没有由汽水源开始播放。开发机匿名探测也观察到 PC、Android 搜索端点均为 HTTP 200、响应体 0 字节；试探的 SEO 曲目详情返回 `status_code: 1000091`（“SEO页面歌曲未知”）。因此目前没有验证到一首由该匿名路径取得的汽水完整音轨。
 
@@ -25,7 +25,7 @@
 | 酷我 | `sources/kuwo.js` | 播放会话到 46 秒以上 | 已验证播放 |
 | QQ 音乐 | `sources/qqmusic.js` | 匿名 VKey 未返回可播放地址；另有 QQ 媒体会话记录，但无法归因到该 JS 解析源 | 未通过源级验收 |
 | 网易云 | `sources/netease.js` | 128k 播放超过 1:45；曲目全长约 3:54 | 已验证播放 |
-| 酷狗 | `kugou-concept.js` | 128k 有超过 45 秒的设备播放记录；320k 匿名设备登记被拒。现存部分会话记录不能单独证明解析器归属 | 128k 有播放证据，源级归属部分未确认；320k 失败 |
+| 酷狗 | `sources/kugou-concept.js` | 128k 有超过 45 秒的设备播放记录；320k 匿名设备登记被拒。现存部分会话记录不能单独证明解析器归属 | 128k 有播放证据，源级归属部分未确认；320k 失败 |
 | 咪咕 | `sources/migu.js` | 播放进度超过 51 秒 | 已验证播放 |
 | 5sing | `sources/fivesing.js` | 播放进度超过 66 秒 | 已验证播放 |
 | Jamendo | `sources/jamendo.js` | 播放进度超过 90 秒 | 已验证播放 |
@@ -62,11 +62,11 @@ HTTP 200 只说明 HTTP 传输成功；空响应不是有效搜索结果。SEO �
 
 ## 文件和运行依赖
 
-- 导入音流的 LX 源文件：`sources/*.js` 或根目录 `kugou-concept.js`，按需单独导入。
+- 导入音流的 LX 源文件：全部在 `sources/*.js`，按需单独导入。
 - 汽水候选源：只需要 `sources/soda.js`；不需要额外服务，但当前匿名公开端点尚未通过线上与真机验收。
 - B 站本机转发变体：需要 `sources/bilibili-local.js`、`tools/bilibili-proxy.mjs`、Node.js 进程和手机可访问的本机服务；它不是纯客户端源。
 - 本地离线回归：在此目录执行 `npm test`。目前是模拟宿主请求的单元测试，不代替线上接口或真机验收。
-- 酷狗概念直连源：根目录 `kugou-concept.js`，详细导入说明仍见 `README.md`。
+- 酷狗概念直连源：`sources/kugou-concept.js`，详细导入说明仍见 `README.md`。
 
 ## POCO 设置恢复
 
@@ -119,7 +119,7 @@ HTTP 200 只说明 HTTP 传输成功；空响应不是有效搜索结果。SEO �
 ## 0.3.0 验证器独立验收（2026-11-28，POCO `31936bb6`）
 
 ### 同步与构建
-- `kugou-concept.js` 0.3.0 复制进 `music-source-verifier/app/src/main/assets/scripts/`，与源文件 `cmp` 一致。
+- `sources/kugou-concept.js` 0.3.0 复制进 `music-source-verifier/app/src/main/assets/scripts/`，与源文件 `cmp` 一致。
 - `./gradlew :app:assembleDebug` 后解包核对 APK 内 `assets/scripts/kugou-concept.js` 为 `@version 0.3.0`，`adb install -r` 成功。
 
 ### 匿名失败路径（预期拒绝）
@@ -165,7 +165,7 @@ GET /youth/v2/ad/play_status?is_gradient=1
 → status=1 | done=0 | remain=1 | next_vip_hour=24 | get_vip_hour=0
 ```
 
-### 脚本执行（真实账号，Node 同构跑 `kugou-concept.js` 0.3.0）
+### 脚本执行（真实账号，Node 同构跑 `sources/kugou-concept.js` 0.3.0）
 
 ```
    1ms GET  gateway.kugou.com/v5/url                     → 200

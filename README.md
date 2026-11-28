@@ -1,6 +1,6 @@
 # 音流解析源脚本包
 
-本地脚本清单、所需服务、POCO 真机证据和汽水音乐结论见 [ACCEPTANCE.md](ACCEPTANCE.md)。除 B 站本机转发变体外，`sources/` 中的脚本直接在音流 LX JS 宿主内运行；拥有脚本不代表其对应平台当前一定返回可播放完整音轨。
+本地脚本清单、所需服务、POCO 真机证据和汽水音乐结论见 [ACCEPTANCE.md](ACCEPTANCE.md)。所有可直接导入音流的 LX 源统一放在 [`sources/`](sources/)，包括酷狗概念直连与网易云 XEAPI 直连；除 B 站本机转发变体外，这些脚本直接在音流 LX JS 宿主内运行。拥有脚本不代表其对应平台当前一定返回可播放完整音轨。
 
 2026-11-28 网易云已升级到 **0.3.0**：`sources/netease.js` 是可直接导入的纯 JS 单文件，包含 QuickJS 可运行的 X25519/AES-GCM/gzip，无额外服务。本人登录态支持 XEAPI 标准 128k；**遇试听会自动调用广告领取接口补免费听时长后重取地址**（默认开启，可设次数）。必要脚本、构建与 POCO 验收见 [NETEASE_XEAPI.md](NETEASE_XEAPI.md)。
 
@@ -59,7 +59,25 @@
 
 ## 导入和设置
 
-把 `kugou-concept.js` 复制到 Android 设备后，在音流的“设置 → 播放解析源”中从文件导入并启用。
+两个源都在 [`sources/`](sources/) 下，导入方式相同，二选一：
+
+| 源 | 文件 | URL 导入链接 |
+| --- | --- | --- |
+| 酷狗概念直连 | [`sources/kugou-concept.js`](sources/kugou-concept.js) | `https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/kugou-concept.js` |
+| 网易云 XEAPI 直连 | [`sources/netease.js`](sources/netease.js) | `https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/netease.js` |
+
+**方式一：URL 导入**（跟随仓库更新）
+音流「设置 → 播放解析源」右上角点 **URL 导入**，粘贴上表链接即可。raw 链接有约 5 分钟缓存；要锁定版本或想立刻拿到新版，用 jsDelivr 并带 commit：
+
+```
+https://cdn.jsdelivr.net/gh/lonnnnnng/yinliu-sources@<commit>/sources/kugou-concept.js
+https://cdn.jsdelivr.net/gh/lonnnnnng/yinliu-sources@<commit>/sources/netease.js
+```
+
+**方式二：文件导入**（离线可用）
+把 `sources/*.js` 复制到 Android 设备后，从文件导入并启用。
+
+导入后在「音源配置」填写各自的 Cookie（酷狗：`token=…;userid=…;KUGOU_API_MID=…;dfid=…`；网易云：`MUSIC_U=…`）。能力差异与必填项见上文对照表。
 
 不登录也可以直接导入。第一次匿名播放若酷狗返回 `20028` 设备验证错误，脚本会用纯 JS AES 解密与音流已有的 LX AES/RSA 能力，直连酷狗设备登记接口申请匿名 `dfid`，再重试一次；不会调用第三方登记代理。已登录且缺少 dfid 时，会用本人的 MID/GUID 登记。设备登记会向酷狗服务器建立设备记录。此前已验证开发机匿名登记及音频头；POCO 独立验证器已验证本人扫码后的设备登记、128k 取址与整首播放。
 

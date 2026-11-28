@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { createHash, randomBytes, createCipheriv, publicEncrypt, constants } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-const src = readFileSync('/Users/long/Documents/CodexProjects/github/yinliu-sources/kugou-concept.js', 'utf8');
+const src = readFileSync(new URL('../sources/kugou-concept.js', import.meta.url), 'utf8');
 const cookie = (process.env.KUGOU_COOKIE || '').trim();
 if (!cookie) throw new Error('需要 KUGOU_COOKIE 环境变量（token=…;userid=…;KUGOU_API_MID=…;dfid=…）');
 

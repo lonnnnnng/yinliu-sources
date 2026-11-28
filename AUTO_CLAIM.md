@@ -1,6 +1,6 @@
 # 酷狗概念直连 0.2.2：使用时自动补领
 
-记录日期：2026-11-27，北京时间。作者：long。独立源文件为 [kugou-concept.js](kugou-concept.js)，无需额外部署服务。未修改、提交或推送音流 Android 仓库。
+记录日期：2026-11-27，北京时间。作者：long。独立源文件为 [sources/kugou-concept.js](sources/kugou-concept.js)，无需额外部署服务。未修改、提交或推送音流 Android 仓库。
 
 ## 实际使用行为
 
@@ -48,7 +48,7 @@
 
 | 文件 | 用途 | 日常使用是否需要 |
 | --- | --- | --- |
-| `yinliu-sources/kugou-concept.js` | 单文件生产源，导入音流 | **需要，只有这一份** |
+| `yinliu-sources/sources/kugou-concept.js` | 单文件生产源，导入音流 | **需要，只有这一份** |
 | `music-source-verifier/app/src/main/assets/scripts/kugou-concept.js` | 同内容打包副本，供独立验证器运行 | 只在使用验证器时需要 |
 | `yinliu-sources/test/host.mjs`、`test/kugou-autoclaim.test.mjs`、既有测试 | 开发机模拟回归 | 不需要 |
 | `yinliu-sources/tools/build-autoclaim-quickjs-probe.mjs` | 从生产源生成实际 QuickJS 的离线验收脚本 | 不需要 |

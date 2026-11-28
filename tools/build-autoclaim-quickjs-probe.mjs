@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 // long: 把同一份生产逻辑装入离线测试源，在手机现有音流 QuickJS 中执行；所有 HTTP 均为手机内固定响应。
-const source = readFileSync(new URL('../kugou-concept.js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../sources/kugou-concept.js', import.meta.url), 'utf8')
   .replace('= globalThis.lx;', '= probeLx;').replaceAll('Date.now()', 'probeNow()');
 const output = new URL('../test/fixtures/kugou-autoclaim-quickjs-probe.js', import.meta.url);
 mkdirSync(new URL('../test/fixtures/', import.meta.url), { recursive: true });

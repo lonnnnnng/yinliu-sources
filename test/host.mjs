@@ -2,7 +2,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { createHash, randomBytes, createCipheriv, publicEncrypt, constants } from 'node:crypto';
 
-const defaultScriptPath = new URL('../kugou-concept.js', import.meta.url);
+const defaultScriptPath = new URL('../sources/kugou-concept.js', import.meta.url);
 const preloadPath = '/Users/long/Documents/CodexProjects/yinliu/app/src/main/java/com/lonnnnnng/musicplayer/userapi/UserApiPreload.kt';
 
 // long: 直接运行音流的真实 preload，避免“宽松的假 lx”掩盖宿主没有 URL/fetch/require 的兼容问题。
