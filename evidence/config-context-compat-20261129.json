@@ -1,0 +1,8 @@
+{
+  "passed": 9,
+  "failed": 0,
+  "liveNetwork": false,
+  "androidModified": false,
+  "baselineSha256": "e15bd8f6c16b827e5d7089c0026157037008329f60b559d5023824e6321424e6",
+  "scope": "真实preload的Node VM候选协议对照；不代表Android接线、QuickJS或全部上游源验收"
+}

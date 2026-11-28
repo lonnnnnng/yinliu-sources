@@ -1,87 +1,79 @@
-# 配置页标题显示实时状态：现状与两个备选方案
+# 配置页状态限制与LX源兼容性评估
 
-日期：2026-11-28。作者：long。
+核对日期：2026-11-29。作者：long。状态：文档与离线原型验证完成，音流Android代码未改。
 
-## 目标
+## 实际问题
 
-配置页标题一眼看出「能不能用、还剩多少」，三态可区分：**未登录 / 登录失效 / 正常（带剩余额度）**。
+输入框已回填Cookie，标题却显示“未登录”。这反映配置编辑实例没有恢复该值，不能当作真实账号登录失效；也不能把“播放实例已恢复配置”描述成编辑页实时同步其状态。
 
-## 现状（已实现并真机确认）
+网易标题需要登录与权益查询结果；酷狗标题只读本地状态，“今日广告额度”是已领取数而非剩余时长。即便解决Cookie传递，也不会自动解决跨实例状态同步。
 
-| 源 | 标题行为 |
+## 当前源码链路
+
+源码根目录：`/Users/long/Documents/CodexProjects/yinliu`。
+
+| 位置 | 已核对行为 |
 | --- | --- |
-| 网易云 | 打开配置页时探测 `/xeapi/nuser/account/get`：有 `profile.userId` → 有效；无 → 失效；`MUSIC_U` 缺失 → 未登录 |
-| 酷狗 | 纯本地状态（`adState.hours` + `loginState`），不发请求；取址成功标记有效，取址被拒/`20028` 标记失效 |
+| `app/src/main/java/com/lonnnnnng/musicplayer/ui/UserApiHostDialogs.kt:60` | 编辑页创建`restoreConfiguration=false`的独立runtime |
+| 同文件`:77` | 先load再openConfig，之后Compose回填字段；标题取view.title |
+| `app/src/main/java/com/lonnnnnng/musicplayer/userapi/QuickJsUserApiRuntime.kt:110` | JS生成视图后才读持久配置，仅覆盖字段value，不重算title |
+| 同文件`:78` | 播放实例初始化后可执行configRestore恢复闭包 |
+| `app/src/main/java/com/lonnnnnng/musicplayer/userapi/UserApiPreload.kt:108` | 现有开页调用configHandler()，严格无参数 |
+| 同文件`:116` | 保存调用onSave并等待Promise；当前已经支持异步保存 |
+| 同文件`:212` | configRestore依次openConfig、合并值、执行onSave，拒绝则加载失败 |
 
-实测（Node 同构 + 真实账号）：
+此前文档中“onSave只支持同步”“宿主回填后会重新计算字段描述”的说法已移除：当前代码不支持这些判断。宿主回填的是value，title和description均来自此前生成的视图。
 
-```
-打开配置页标题   → 网易云 XEAPI 直连（未登录）
-保存后再打开     → 网易云 XEAPI 直连（免费听剩余 15 小时 41 分钟）
-失效 token       → 网易云 XEAPI 直连（登录已失效，请重新配置）
-```
+## 为什么不能直接打开restoreConfiguration
 
-真机（POCO `31936bb6`）确认：**配置对话框里始终显示「未登录」**，即使输入框里已经回填了已保存的 Cookie。
+将编辑runtime改为true，会让打开表单之前执行保存回调。对普通不提供配置的LX源影响有限，但对配置扩展脚本可能产生以下变化：
 
-## 为什么对话框里显示「未登录」
+- handler和onSave额外运行，网络验证及其他回调副作用提前发生。
+- 旧配置无效且onSave拒绝时，load失败，用户无法进入表单修复旧值。
+- handler可能缓存标题，额外恢复也不保证动态标题正确。
+- 编辑隔离仍存在，但它不能阻止远端请求等外部副作用。
 
-音流 `UserApiHostDialogs.kt:60`：
+音流设计文档`docs/13-host-parity-20261125.md`明确保留编辑实例不自动恢复，以便修复无法恢复的配置。
 
-```kotlin
-val runtime = remember(scriptId) { QuickJsUserApiRuntime(configStore = preferences, restoreConfiguration = false) }
-```
+## 建议的通用扩展方向
 
-配置对话框用 `restoreConfiguration = false` 的独立实例（设计上避免"未保存就影响播放源"），所以：
+保留旧配置调用约定，只对明确启用新能力的脚本传入只读上下文：
 
-1. `runtime.load(script)` — 脚本全新加载，`settings.cookie` 为空
-2. `runtime.openConfig()` → `showConfigView` — 脚本此时没有 Cookie
-3. 宿主把已保存的 Cookie 回填进**输入框**（`values`），但脚本闭包里仍是空
+1. Kotlin打开编辑页时，按当前script.id读取已保存值，作为快照交给本次configOpen。
+2. preload保留旧handler零参数调用。仅当脚本明确声明音流配置上下文版本时，才调用带上下文的handler。
+3. 上下文只含字符串值副本，过滤不允许的键与超长值并冻结；不暴露存储对象和写入口。
+4. 开页不执行onSave；保存仍经当前Session/view ID校验和onSave接受后才写入存储。
+5. 播放与兜底实例的原有恢复路径、request payload/this、HTTP、timer、crypto和buffer协议保持不变。
+6. 配置快照表示“已保存”，不表示“当前账号有效”。需要真实状态的源还需独立只读查询及失败显示，不能靠缓存标题代替。
 
-标题写「未登录」**语义准确**：它描述的就是这个编辑实例的当前状态。
+离线原型使用注册配置handler时的可选第三参数作为明确选择标志；它仅用于评估，并非已发布API。正式接入应提供可检测的能力版本，并让新脚本在旧宿主上仍能使用原表单。不得把音流扩展冒称为上游LX已经支持的标准。
 
-## 备选方案 A：改宿主协议（成本大）
+网易与酷狗现有handler均尚未消费这个新上下文，因此宿主原型通过不代表这两个源的标题问题已经修复。
 
-让 `showConfigView` 带上宿主手里的已存值：
+## 对上游洛雪LX源的影响
 
-```kotlin
-// UserApiPreload.kt 里增加
-const openConfig = (values) => new Promise(...) => configHandler(values)
-```
+| 类型 | 候选方案预期影响 | 验证限制 |
+| --- | --- | --- |
+| 仅注册request/inited的普通源 | 不进入配置新分支，原请求协议保持 | 离线夹具通过，未穷举真实第三方脚本 |
+| 现有无参数配置handler | 保持arguments.length===0，不隐式保存 | 返回视图及Promise保存已对照 |
+| 通过lx.send返回配置页的源 | 保留原通道 | 新上下文send路径已对照 |
+| 明确选择新能力的源 | 生成标题前获得当前源保存值副本 | 需Android接线、源适配及真机回归 |
+| 旧值已失效的源 | 保持编辑修复入口，不先执行onSave | 离线拒绝/修复场景通过 |
 
-脚本侧：
+仓库既有上游比对针对LX Mobile固定提交`0669d1b6d419967822ff52ec06e50b9613bfd136`，该版本没有showConfigView。此次未联网重查上游最新分支，判断以音流当前协议及该历史对照为范围，不承诺所有版本或所有脚本零回归。
 
-```js
-host.on(host.EVENT_NAMES.showConfigView, async values => {
-  if (values && values.cookie) client.configure(values.cookie);
-  await client.refreshStatus();
-  return { title: titleOf(), config: [...] };
-});
-```
+## 本轮离线验证
 
-**代价**：改动宿主协议，需要兼容所有存量脚本（旧脚本不接参数仍应工作），并同时改 `app/` 与所有判定性测试。收益是配置页能显示真实剩余时长。
+工具：[tools/verify-config-context-compat.mjs](tools/verify-config-context-compat.mjs)。只读真实Kotlin preload，候选替换只发生于Node内存，使用虚构配置与模拟响应，不加载平台源、不发真实网络。
 
-## 备选方案 B：状态写进字段描述（不改宿主）
-
-`showConfigView` 已是无参回调，但**字段描述**会在宿主回填后重新渲染。思路是让 `cookie` 字段的 `description` 只承担"说明"，把实时状态移到**保存结果 Toast**：
-
-```js
-async onSave(values) {
-  client.configure(values.cookie, ...);
-  const probe = await client.refreshStatus(values.cookie);  // 传当前表单值
-  return { result: true, message: '已保存；' + describeLogin(probe.login, probe.rights) };
-}
+```zsh
+node tools/verify-config-context-compat.mjs
 ```
 
-**问题**：`onSave` 变 async 后与 `host.saveConfig` 的同步契约冲突（测试里 `saveConfig` 直接取返回值），且破坏"导入与恢复不联网"的既有承诺。本轮已因此回退。
+结果：**9组通过、0失败**。包含原版与候选各自的普通请求/this/HTTP/timer/MD5、旧零参数配置和async onSave，以及首次无配置、已有配置、冻结快照、无效配置可修复、原restore流程、send方式返回视图。
 
-若要采用 B，需要先确认音流是否支持异步 `onSave`（当前 `UserApiPreload.kt` 的 `saveConfig` 是同步 `return`）。
+当前preload源码SHA256：`e15bd8f6c16b827e5d7089c0026157037008329f60b559d5023824e6321424e6`。结果见 [配置协议离线记录](evidence/config-context-compat-20261129.json)。
 
-## 现状的可用性
+**未覆盖**：Kotlin存储接线、真实QuickJS执行、脚本间持久配置隔离端到端回归、超时/取消/重载竞态、新旧实际LX源集合回归和手机UI。正式实现后应复用UserApiHostRegressionTest与UserApiHostPersistenceTest，补充编辑页动态标题和上下文生命周期场景。
 
-- **播放实例**（`restoreConfiguration = true`）能正确恢复 Cookie，标题/状态准确
-- 用户想确认剩余额度，可靠办法：播一首 VIP 曲，看是否返回试听（返回试听且报"剩余 N 分钟"即为真实读数）
-- 或直接看 `~/.config/netease-vip-auto` 的日志（本机工具链）
-
-## 待决策
-
-A / B / 维持现状，三者取舍取决于是否愿意改宿主协议。
+本轮结论是“存在保持旧协议的可选扩展方案，JS层离线对照通过”，不是“音流已修改或所有LX源已回归通过”。
