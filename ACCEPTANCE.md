@@ -153,3 +153,51 @@ GET gateway.kugou.com/v5/url · 参数含 token/userid · Cookie=已发送 · �
 **这一条没有验证成功，不能算通过。** 需要在音流主 App 里等次日额度恢复后观察，或用 Node 同构脚本注入完整 Cookie 再跑一轮。
 
 证据：`evidence/kugou-030-verify/`（`00-login-qr.png`、`01-parse-pending.png`、`02-parse-and-play.png`）。
+
+## 0.3.0 跨日广告额度自动领取（2026-11-29 00:15，线上实测通过）
+
+前一日 `remain` 已用尽导致该分支无法触发，本次跨日后额度重置为 `remain=1`，完成一轮真实领取。
+
+### 服务端前置确认
+
+```
+GET /youth/v2/ad/play_status?is_gradient=1
+→ status=1 | done=0 | remain=1 | next_vip_hour=24 | get_vip_hour=0
+```
+
+### 脚本执行（真实账号，Node 同构跑 `kugou-concept.js` 0.3.0）
+
+```
+   1ms GET  gateway.kugou.com/v5/url                     → 200
+ 247ms GET  gateway.kugou.com/youth/v2/ad/play_status    → 200  remain=1 done=0 get_vip_hour=0
+ 437ms POST gateway.kugou.com/youth/v2/ad/play_report    → 200  award_vip_hour=24 remain_vip_hour=0
+
+内部状态:
+  vip.outcome = "ad-awarded"
+  vip.adHours = 24
+  ad = { day: "2026-11-29", hours: 24 }
+
+配置页标题 = 酷狗概念直连（今日广告额度 24 小时）
+```
+
+### 服务端侧回查（确认真的入账）
+
+```
+GET /youth/v2/ad/play_status
+→ done=1 | remain=0 | get_vip_hour=24
+→ ad_award: [{"times":1,"play_award":"one_day_ct","award_status":1,"vip_hour":24}]
+```
+
+`award_status` 从 0 变 1，`get_vip_hour` 从 0 变 24 —— 24 小时额度确实写进了账号，不是本地自嗨。
+
+### 结论
+
+- **广告额度分支完整通过**：`play_status` 探到 `remain>0` → 上报 → 解析 `award_vip_hour` → 写 `adState` → 标题显示。
+- 未发出 `get_month_vip_record`（日历补领被正确跳过），说明"广告优先、失败再回退"的短路生效。
+- 当日只领一次：`outcome=ad-awarded` 属终态，后续播放不会再请求。
+
+### 真机侧
+
+POCO `31936bb6` 上 0.3.0 已启用并配置了本人 Cookie；播放酷狗《慌啥子嘛》取址成功（`解析源：音流·酷狗概念直连`）。真机请求发生在该轮实测**之前**，因此未显示额度领取；脚本已由同构测试确认行为一致。
+
+工具：`tools/verify-adclaim-live.mjs`（需 `KUGOU_COOKIE` 环境变量，会真实领取当日额度）。
