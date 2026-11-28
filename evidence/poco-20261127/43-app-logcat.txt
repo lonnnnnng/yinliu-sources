@@ -1,0 +1,307 @@
+--------- beginning of system
+11-27 01:07:47.174 15482 15500 I DisplayManager: Choreographer implicitly registered for the refresh rate.
+11-27 01:07:47.446 15482 15482 D InsetsController: hide(ime())
+11-27 01:25:40.420 15482 15482 D InsetsController: hide(ime())
+11-27 01:30:59.725 15482 15482 D InsetsController: show(ime())
+11-27 01:30:59.727 15482 15482 D InsetsController: Setting requestedVisibleTypes to 511 (was 503)
+11-27 01:30:59.732 15482 15482 D InsetsController: show(ime())
+11-27 01:32:29.539 15482 15482 D InsetsController: hide(ime())
+11-27 01:32:29.539 15482 15482 D InsetsController: Setting requestedVisibleTypes to 503 (was 511)
+11-27 01:38:31.263 15482 15482 D InsetsController: hide(ime())
+11-27 01:40:01.116 15482 15482 D InsetsController: hide(ime())
+11-27 01:40:58.756 15482 15482 D InsetsController: hide(ime())
+11-27 01:42:03.325 15482 15482 D InsetsController: hide(ime())
+11-27 01:43:23.297 15482 15482 D InsetsController: hide(ime())
+11-27 01:44:28.240 15482 15482 D InsetsController: hide(ime())
+11-27 01:45:37.683 15482 15482 D InsetsController: hide(ime())
+11-27 01:46:43.653 15482 15482 D InsetsController: hide(ime())
+11-27 01:46:43.939 15482 15482 D InsetsController: hide(ime())
+11-27 01:47:32.152 15482 15482 D InsetsController: hide(ime())
+11-27 01:48:25.806 15482 15482 D InsetsController: hide(ime())
+11-27 01:49:24.448 15482 15482 D InsetsController: hide(ime())
+11-27 02:09:34.615 15482 15482 D InsetsController: show(ime())
+11-27 02:09:34.615 15482 15482 D InsetsController: Setting requestedVisibleTypes to 511 (was 503)
+11-27 02:09:34.623 15482 15482 D InsetsController: show(ime())
+11-27 02:12:15.367 15482 15482 D InsetsController: hide(ime())
+11-27 02:12:15.367 15482 15482 D InsetsController: Setting requestedVisibleTypes to 503 (was 511)
+11-27 02:12:15.368 15482 15482 D InsetsController: hide(ime())
+11-27 02:12:15.885 15482 15482 D InsetsController: hide(ime())
+11-27 02:13:34.294 15482 15482 D InsetsController: hide(ime())
+--------- beginning of main
+11-27 02:22:24.693 15482 15482 I YinliuPlayback: {"event":"transition_awake","wall_ms":1795717344692,"elapsed_ms":659599471,"pid":15482,"cpu":true,"wifi":true,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:22:24.694 15482 15482 I YinliuPlayback: {"event":"resolve_started","wall_ms":1795717344693,"elapsed_ms":659599472,"pid":15482,"request":2,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:22:25.203 15482 15482 I YinliuPlayback: {"event":"service_player_state","wall_ms":1795717345202,"elapsed_ms":659599980,"pid":15482,"state":2,"play_when_ready":false,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:22:25.205 15482 15482 I YinliuPlayback: {"event":"service_play_intent","wall_ms":1795717345204,"elapsed_ms":659599982,"pid":15482,"play_when_ready":true,"reason":1,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:22:25.484 15482 15529 D AudioSystem: onNewService: media.audio_policy service obtained 0xb4000073f0322ac0
+11-27 02:22:25.485 15482 15529 D AudioSystem: getService: IAudioPolicyService retrieved: 0xb4000073f0322ac0  cached: 0xb4000073f0322ac0
+11-27 02:22:25.490 15482 15529 W SpeakerLayoutUtil: Built-in speaker's getSpeakerLayoutChannelMask not usable, defaulting to stereo.
+11-27 02:22:25.503 15482 15529 W VideoCapabilities: Unrecognized level 1879048707 for video/x-vnd.on2.vp8
+11-27 02:22:25.503 15482 15529 W VideoCapabilities: Unrecognized profile 1879048704 for video/x-vnd.on2.vp8
+11-27 02:22:25.504 15482 15529 W VideoCapabilities: Unrecognized profile/level 0/3 for video/mpeg2
+11-27 02:22:25.506 15482 15529 W VideoCapabilities: Unsupported mime image/vnd.android.heic
+11-27 02:22:25.506 15482 15529 W VideoCapabilities: Unrecognized level 1879048707 for video/x-vnd.on2.vp8
+11-27 02:22:25.506 15482 15529 W VideoCapabilities: Unrecognized profile 1879048704 for video/x-vnd.on2.vp8
+11-27 02:22:25.515 15482 15529 W VideoCapabilities: Unrecognized level 1879048707 for video/x-vnd.on2.vp8
+11-27 02:22:25.515 15482 15529 W VideoCapabilities: Unrecognized profile 1879048704 for video/x-vnd.on2.vp8
+11-27 02:22:25.516 15482 15529 W VideoCapabilities: Unrecognized profile/level 0/3 for video/mpeg2
+11-27 02:22:25.518 15482 15529 W VideoCapabilities: Unsupported mime image/vnd.android.heic
+11-27 02:22:25.518 15482 15529 W VideoCapabilities: Unrecognized level 1879048707 for video/x-vnd.on2.vp8
+11-27 02:22:25.518 15482 15529 W VideoCapabilities: Unrecognized profile 1879048704 for video/x-vnd.on2.vp8
+11-27 02:22:25.528 15482 15529 W VideoCapabilities: Unrecognized level 1879048707 for video/x-vnd.on2.vp8
+11-27 02:22:25.528 15482 15529 W VideoCapabilities: Unrecognized profile 1879048704 for video/x-vnd.on2.vp8
+11-27 02:22:25.529 15482 15529 W VideoCapabilities: Unrecognized profile/level 0/3 for video/mpeg2
+11-27 02:22:25.530 15482 15529 W VideoCapabilities: Unsupported mime image/vnd.android.heic
+11-27 02:22:25.530 15482 15529 W VideoCapabilities: Unrecognized level 1879048707 for video/x-vnd.on2.vp8
+11-27 02:22:25.530 15482 15529 W VideoCapabilities: Unrecognized profile 1879048704 for video/x-vnd.on2.vp8
+11-27 02:22:25.533 15482 15529 W VideoCapabilities: Unsupported mime image/vnd.android.heic
+11-27 02:22:25.542 15482 15529 I DMCodecAdapterFactory: Creating an asynchronous MediaCodec adapter for track type audio
+11-27 02:22:25.543 15482 20444 D CCodec  : allocate(c2.android.mp3.decoder)
+11-27 02:22:25.546 15482 20444 I ApexCodecsLazy: ApexCodecs loaded
+11-27 02:22:25.546 15482 20444 I Codec2Client: Available Codec2 services: "default" "software" "__ApexCodecs__"
+11-27 02:22:25.548 15482 20444 I CCodec  : setting up 'default' as default (vendor) store
+11-27 02:22:25.554 15482 20444 I CCodec  : Created component [c2.android.mp3.decoder] for [c2.android.mp3.decoder]
+11-27 02:22:25.554 15482 20444 D CCodecConfig: read media type: audio/mpeg
+11-27 02:22:25.555 15482 20444 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+11-27 02:22:25.555 15482 20444 D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+11-27 02:22:25.555 15482 20444 D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+11-27 02:22:25.555 15482 20444 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+11-27 02:22:25.556 15482 20444 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+11-27 02:22:25.556 15482 20444 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+11-27 02:22:25.556 15482 20444 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+11-27 02:22:25.556 15482 20444 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+11-27 02:22:25.556 15482 20444 D CCodecConfig: c2 config diff is Dict {
+11-27 02:22:25.556 15482 20444 D CCodecConfig:   c2::u32 coded.bitrate.value = 64000
+11-27 02:22:25.556 15482 20444 D CCodecConfig:   c2::u32 input.buffers.max-size.value = 8192
+11-27 02:22:25.556 15482 20444 D CCodecConfig:   c2::u32 input.delay.value = 0
+11-27 02:22:25.556 15482 20444 D CCodecConfig:   string input.media-type.value = "audio/mpeg"
+11-27 02:22:25.556 15482 20444 D CCodecConfig:   c2::u32 output.large-frame.max-size = 0
+11-27 02:22:25.556 15482 20444 D CCodecConfig:   c2::u32 output.large-frame.threshold-size = 0
+11-27 02:22:25.556 15482 20444 D CCodecConfig:   string output.media-type.value = "audio/raw"
+11-27 02:22:25.556 15482 20444 D CCodecConfig:   c2::u32 raw.channel-count.value = 2
+11-27 02:22:25.556 15482 20444 D CCodecConfig:   c2::u32 raw.sample-rate.value = 44100
+11-27 02:22:25.556 15482 20444 D CCodecConfig: }
+11-27 02:22:25.558 15482 20444 I MediaCodec: MediaCodec will operate in async mode
+11-27 02:22:25.562 15482 15529 I MediaCodec: media_quality service unavailable, skipping updatePictureProfile
+11-27 02:22:25.562 15482 20444 D CCodec  : [c2.android.mp3.decoder] buffers are bound to CCodec for this session
+11-27 02:22:25.562 15482 20444 D CCodecConfig: no c2 equivalents for log-session-id
+11-27 02:22:25.562 15482 20444 D CCodecConfig: no c2 equivalents for importance
+11-27 02:22:25.563 15482 20444 D CCodecConfig: no c2 equivalents for flags
+11-27 02:22:25.563 15482 20444 D CCodecConfig: config failed => CORRUPTED
+11-27 02:22:25.563 15482 20444 W Codec2Client: query -- param skipped: index = 1107298332.
+11-27 02:22:25.563 15482 20444 D CCodec  : client requested max input size 4096, which is smaller than what component recommended (8192); overriding with component recommendation.
+11-27 02:22:25.563 15482 20444 W CCodec  : This behavior is subject to change. It is recommended that app developers double check whether the requested max input size is in reasonable range.
+11-27 02:22:25.563 15482 20444 D CCodec  : encoding statistics level = 0
+11-27 02:22:25.563 15482 20444 D CCodec  : setup formats input: AMessage(what = 0x00000000) = {
+11-27 02:22:25.563 15482 20444 D CCodec  :   int32_t bitrate = 64000
+11-27 02:22:25.563 15482 20444 D CCodec  :   int32_t channel-count = 2
+11-27 02:22:25.563 15482 20444 D CCodec  :   int32_t max-input-size = 8192
+11-27 02:22:25.563 15482 20444 D CCodec  :   string mime = "audio/mpeg"
+11-27 02:22:25.563 15482 20444 D CCodec  :   int32_t sample-rate = 44100
+11-27 02:22:25.563 15482 20444 D CCodec  : }
+11-27 02:22:25.563 15482 20444 D CCodec  : setup formats output: AMessage(what = 0x00000000) = {
+11-27 02:22:25.563 15482 20444 D CCodec  :   int32_t buffer-batch-max-output-size = 0
+11-27 02:22:25.563 15482 20444 D CCodec  :   int32_t buffer-batch-threshold-output-size = 0
+11-27 02:22:25.563 15482 20444 D CCodec  :   int32_t channel-count = 2
+11-27 02:22:25.563 15482 20444 D CCodec  :   string mime = "audio/raw"
+11-27 02:22:25.563 15482 20444 D CCodec  :   int32_t sample-rate = 44100
+11-27 02:22:25.563 15482 20444 D CCodec  :   int32_t android._config-pcm-encoding = 2
+11-27 02:22:25.563 15482 20444 D CCodec  : }
+11-27 02:22:25.563 15482 20444 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+11-27 02:22:25.563 15482 20444 E nng.musicplayer: Failed to query component interface for required system resources: 6
+11-27 02:22:25.563 15482 15529 D MediaCodec: keep callback message for reclaim
+11-27 02:22:25.564 15482 20444 W Codec2Client: query -- param skipped: index = 1342179345.
+11-27 02:22:25.564 15482 20444 W Codec2Client: query -- param skipped: index = 2415921170.
+11-27 02:22:25.564 15482 20444 D C2Store : Using ION
+11-27 02:22:25.565 15482 20444 D CCodecBufferChannel: [c2.android.mp3.decoder#548] Created input block pool with allocatorID 16 => poolID 17 - OK (0)
+11-27 02:22:25.565 15482 20444 I CCodecBufferChannel: [c2.android.mp3.decoder#548] Created output block pool with allocatorID 16 => poolID 156 - OK
+11-27 02:22:25.565 15482 20444 D CCodecBufferChannel: [c2.android.mp3.decoder#548] Configured output block pool ids 156 => OK
+11-27 02:22:25.568 15482 15529 W LoudnessCodecController: MediaCodec mime type not supported for loudness annotation
+11-27 02:22:25.568 15482 15529 V LoudnessCodecController: Could not extract codec loudness information
+11-27 02:22:25.571 15482 15529 W SpeakerLayoutUtil: Built-in speaker's getSpeakerLayoutChannelMask not usable, defaulting to stereo.
+11-27 02:22:25.604 15482 15482 I YinliuPlayback: {"event":"service_player_state","wall_ms":1795717345602,"elapsed_ms":659600381,"pid":15482,"state":3,"play_when_ready":true,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:22:25.608 15482 15482 I YinliuPlayback: {"event":"transition_released","wall_ms":1795717345607,"elapsed_ms":659600385,"pid":15482,"cpu":false,"wifi":false,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:22:25.616 15482 15529 W SpeakerLayoutUtil: Built-in speaker's getSpeakerLayoutChannelMask not usable, defaulting to stereo.
+11-27 02:22:25.681 15482 15529 D AudioTrack: getTimestamp_l(135): device stall time corrected using current time 635631832072003
+11-27 02:22:26.614 15482 15482 I YinliuPlayback: {"event":"transition_released","wall_ms":1795717346612,"elapsed_ms":659601391,"pid":15482,"cpu":false,"wifi":false,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:22:26.616 15482 15482 I YinliuPlayback: {"event":"resolve_succeeded","wall_ms":1795717346614,"elapsed_ms":659601393,"pid":15482,"request":2,"duration_ms":1928,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:22:30.812 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 215/220 (recycle/alloc) - 5/436 (fetch/transfer)
+11-27 02:22:35.813 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 406/411 (recycle/alloc) - 5/818 (fetch/transfer)
+11-27 02:22:41.053 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 607/612 (recycle/alloc) - 5/1220 (fetch/transfer)
+11-27 02:22:45.392 15482 15486 W nng.musicplayer: Missing inline cache for void x8.run()
+11-27 02:22:46.294 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 807/812 (recycle/alloc) - 5/1620 (fetch/transfer)
+11-27 02:22:51.430 15482 20448 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 1007/1012 (recycle/alloc) - 5/2022 (fetch/transfer)
+11-27 02:22:56.651 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 1204/1209 (recycle/alloc) - 5/2414 (fetch/transfer)
+11-27 02:23:01.898 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 1405/1410 (recycle/alloc) - 5/2816 (fetch/transfer)
+11-27 02:23:07.138 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 1605/1610 (recycle/alloc) - 5/3216 (fetch/transfer)
+11-27 02:23:12.375 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 1806/1811 (recycle/alloc) - 5/3618 (fetch/transfer)
+11-27 02:23:17.612 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 2006/2011 (recycle/alloc) - 5/4018 (fetch/transfer)
+11-27 02:23:22.857 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 2207/2212 (recycle/alloc) - 5/4420 (fetch/transfer)
+11-27 02:23:28.055 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 2407/2412 (recycle/alloc) - 5/4820 (fetch/transfer)
+11-27 02:23:33.292 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 2607/2612 (recycle/alloc) - 5/5220 (fetch/transfer)
+11-27 02:23:38.533 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 2807/2812 (recycle/alloc) - 6/5620 (fetch/transfer)
+11-27 02:23:43.775 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 3008/3013 (recycle/alloc) - 6/6022 (fetch/transfer)
+11-27 02:23:49.016 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 3208/3213 (recycle/alloc) - 6/6422 (fetch/transfer)
+11-27 02:23:51.130 15482 15529 D AudioTrack: stop(135): called with 3787200 frames delivered
+11-27 02:23:51.615 15482 15482 I YinliuPlayback: {"event":"service_player_state","wall_ms":1795717431611,"elapsed_ms":659686390,"pid":15482,"state":4,"play_when_ready":true,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:23:51.627 15482 15482 I YinliuPlayback: {"event":"transition_awake","wall_ms":1795717431626,"elapsed_ms":659686404,"pid":15482,"cpu":true,"wifi":true,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:23:51.629 15482 15482 I YinliuPlayback: {"event":"queue_command_received","wall_ms":1795717431627,"elapsed_ms":659686406,"pid":15482,"command":"AUTO_NEXT","queue_size":20,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:23:51.632 15482 15482 I YinliuPlayback: {"event":"transition_awake","wall_ms":1795717431631,"elapsed_ms":659686409,"pid":15482,"cpu":true,"wifi":true,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:23:51.634 15482 15482 I YinliuPlayback: {"event":"resolve_started","wall_ms":1795717431632,"elapsed_ms":659686411,"pid":15482,"request":3,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:23:51.636 15482 15482 I YinliuPlayback: {"event":"auto_next_dispatched","wall_ms":1795717431635,"elapsed_ms":659686413,"pid":15482,"accepted":true,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:23:52.064 15482 15529 D MediaCodec: keep callback message for reclaim
+11-27 02:23:52.064 15482 20444 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+11-27 02:23:52.065 15482 20444 W Codec2Client: query -- param skipped: index = 1342179345.
+11-27 02:23:52.065 15482 20444 W Codec2Client: query -- param skipped: index = 2415921170.
+11-27 02:23:52.069 15482 15482 I YinliuPlayback: {"event":"service_player_state","wall_ms":1795717432068,"elapsed_ms":659686846,"pid":15482,"state":2,"play_when_ready":true,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:23:52.193 15482 15529 D MediaCodec: keep callback message for reclaim
+11-27 02:23:52.193 15482 20444 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+11-27 02:23:52.194 15482 20444 W Codec2Client: query -- param skipped: index = 1342179345.
+11-27 02:23:52.194 15482 20444 W Codec2Client: query -- param skipped: index = 2415921170.
+11-27 02:23:52.225 15482 15482 I YinliuPlayback: {"event":"service_player_state","wall_ms":1795717432224,"elapsed_ms":659687002,"pid":15482,"state":3,"play_when_ready":true,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:23:52.228 15482 15482 I YinliuPlayback: {"event":"transition_released","wall_ms":1795717432227,"elapsed_ms":659687006,"pid":15482,"cpu":false,"wifi":false,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:23:52.230 15482 15482 I YinliuPlayback: {"event":"transition_released","wall_ms":1795717432230,"elapsed_ms":659687008,"pid":15482,"cpu":false,"wifi":false,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:23:52.231 15482 15482 I YinliuPlayback: {"event":"resolve_succeeded","wall_ms":1795717432230,"elapsed_ms":659687009,"pid":15482,"request":3,"duration_ms":602,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:23:52.254 15482 15529 D AudioTrack: getTimestamp_l(136): device stall time corrected using current time 635718404688012
+11-27 02:23:54.298 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 3392/3397 (recycle/alloc) - 10/6770 (fetch/transfer)
+11-27 02:23:59.413 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 3588/3593 (recycle/alloc) - 10/7162 (fetch/transfer)
+11-27 02:24:04.539 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 3784/3789 (recycle/alloc) - 10/7554 (fetch/transfer)
+11-27 02:24:09.776 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 3984/3989 (recycle/alloc) - 10/7954 (fetch/transfer)
+11-27 02:24:15.011 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 4185/4190 (recycle/alloc) - 10/8356 (fetch/transfer)
+11-27 02:24:20.259 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 4385/4390 (recycle/alloc) - 10/8756 (fetch/transfer)
+11-27 02:24:25.398 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 4585/4590 (recycle/alloc) - 10/9157 (fetch/transfer)
+11-27 02:24:30.613 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 4782/4787 (recycle/alloc) - 10/9550 (fetch/transfer)
+11-27 02:24:35.857 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 4983/4988 (recycle/alloc) - 10/9952 (fetch/transfer)
+11-27 02:24:41.089 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 5183/5188 (recycle/alloc) - 10/10352 (fetch/transfer)
+11-27 02:24:46.237 15482 20448 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 5383/5388 (recycle/alloc) - 10/10754 (fetch/transfer)
+11-27 02:24:51.455 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 5580/5585 (recycle/alloc) - 10/11146 (fetch/transfer)
+11-27 02:24:56.691 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 5780/5785 (recycle/alloc) - 10/11546 (fetch/transfer)
+11-27 02:25:01.939 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 5981/5986 (recycle/alloc) - 10/11948 (fetch/transfer)
+11-27 02:25:07.133 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 6181/6186 (recycle/alloc) - 10/12348 (fetch/transfer)
+11-27 02:25:12.378 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 6381/6386 (recycle/alloc) - 10/12748 (fetch/transfer)
+11-27 02:25:17.615 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 6581/6586 (recycle/alloc) - 10/13148 (fetch/transfer)
+11-27 02:25:22.854 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 6782/6787 (recycle/alloc) - 10/13550 (fetch/transfer)
+11-27 02:25:28.090 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 6982/6987 (recycle/alloc) - 10/13950 (fetch/transfer)
+11-27 02:25:33.336 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 7183/7188 (recycle/alloc) - 10/14352 (fetch/transfer)
+11-27 02:25:38.571 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 7384/7389 (recycle/alloc) - 10/14754 (fetch/transfer)
+11-27 02:25:43.699 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 7580/7585 (recycle/alloc) - 10/15146 (fetch/transfer)
+11-27 02:25:48.934 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 7780/7785 (recycle/alloc) - 10/15546 (fetch/transfer)
+11-27 02:25:54.172 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 1(8192 size) used buffers - 7981/7986 (recycle/alloc) - 10/15948 (fetch/transfer)
+11-27 02:25:58.931 15482 15529 D AudioTrack: stop(136): called with 5601600 frames delivered
+11-27 02:25:59.395 15482 15482 I YinliuPlayback: {"event":"service_player_state","wall_ms":1795717559392,"elapsed_ms":659814170,"pid":15482,"state":4,"play_when_ready":true,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:25:59.402 15482 15482 I YinliuPlayback: {"event":"transition_awake","wall_ms":1795717559400,"elapsed_ms":659814178,"pid":15482,"cpu":true,"wifi":true,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:25:59.405 15482 15482 I YinliuPlayback: {"event":"queue_command_received","wall_ms":1795717559403,"elapsed_ms":659814181,"pid":15482,"command":"AUTO_NEXT","queue_size":20,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:25:59.410 15482 15482 I YinliuPlayback: {"event":"transition_awake","wall_ms":1795717559409,"elapsed_ms":659814187,"pid":15482,"cpu":true,"wifi":true,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:25:59.411 15482 15482 I YinliuPlayback: {"event":"resolve_started","wall_ms":1795717559410,"elapsed_ms":659814189,"pid":15482,"request":4,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:25:59.412 15482 15482 I YinliuPlayback: {"event":"auto_next_dispatched","wall_ms":1795717559411,"elapsed_ms":659814190,"pid":15482,"accepted":true,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:25:59.755 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717559753,"elapsed_ms":659814531,"pid":15482,"attempt":0,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:01.258 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717561256,"elapsed_ms":659816034,"pid":15482,"attempt":1,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:03.242 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717563240,"elapsed_ms":659818018,"pid":15482,"attempt":2,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:03.244 15482 15482 I YinliuPlayback: {"event":"failed_track_auto_skip","wall_ms":1795717563243,"elapsed_ms":659818021,"pid":15482,"visited_tracks":2,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:03.564 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717563561,"elapsed_ms":659818340,"pid":15482,"attempt":0,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:04.678 15482 20447 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 5(40960 size) total buffers - 3(24576 size) used buffers - 8161/8166 (recycle/alloc) - 10/16302 (fetch/transfer)
+11-27 02:26:04.678 15482 20447 D BufferPoolAccessor2.0: evictor expired: 1, evicted: 1
+11-27 02:26:05.020 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717565018,"elapsed_ms":659819797,"pid":15482,"attempt":1,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:07.493 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717567491,"elapsed_ms":659822270,"pid":15482,"attempt":2,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:07.495 15482 15482 I YinliuPlayback: {"event":"failed_track_auto_skip","wall_ms":1795717567493,"elapsed_ms":659822272,"pid":15482,"visited_tracks":3,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:07.895 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717567893,"elapsed_ms":659822672,"pid":15482,"attempt":0,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:09.449 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717569447,"elapsed_ms":659824226,"pid":15482,"attempt":1,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:11.927 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717571925,"elapsed_ms":659826703,"pid":15482,"attempt":2,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:11.929 15482 15482 I YinliuPlayback: {"event":"failed_track_auto_skip","wall_ms":1795717571927,"elapsed_ms":659826706,"pid":15482,"visited_tracks":4,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:12.946 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717572944,"elapsed_ms":659827723,"pid":15482,"attempt":0,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:13.770 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717573768,"elapsed_ms":659828546,"pid":15482,"attempt":1,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:16.199 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717576197,"elapsed_ms":659830975,"pid":15482,"attempt":2,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:16.201 15482 15482 I YinliuPlayback: {"event":"failed_track_auto_skip","wall_ms":1795717576199,"elapsed_ms":659830978,"pid":15482,"visited_tracks":5,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:17.239 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717577237,"elapsed_ms":659832015,"pid":15482,"attempt":0,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:18.075 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717578073,"elapsed_ms":659832852,"pid":15482,"attempt":1,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:20.549 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717580547,"elapsed_ms":659835325,"pid":15482,"attempt":2,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:20.550 15482 15482 I YinliuPlayback: {"event":"failed_track_auto_skip","wall_ms":1795717580550,"elapsed_ms":659835328,"pid":15482,"visited_tracks":6,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:20.866 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717580864,"elapsed_ms":659835643,"pid":15482,"attempt":0,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:21.774 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717581772,"elapsed_ms":659836550,"pid":15482,"attempt":1,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:24.253 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717584251,"elapsed_ms":659839029,"pid":15482,"attempt":2,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:24.255 15482 15482 I YinliuPlayback: {"event":"failed_track_auto_skip","wall_ms":1795717584254,"elapsed_ms":659839032,"pid":15482,"visited_tracks":7,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:24.577 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717584576,"elapsed_ms":659839354,"pid":15482,"attempt":0,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:25.495 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717585493,"elapsed_ms":659840272,"pid":15482,"attempt":1,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:27.968 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717587967,"elapsed_ms":659842745,"pid":15482,"attempt":2,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:27.970 15482 15482 I YinliuPlayback: {"event":"failed_track_auto_skip","wall_ms":1795717587969,"elapsed_ms":659842748,"pid":15482,"visited_tracks":8,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:28.992 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717588990,"elapsed_ms":659843768,"pid":15482,"attempt":0,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:30.538 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717590536,"elapsed_ms":659845315,"pid":15482,"attempt":1,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:32.445 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717592443,"elapsed_ms":659847221,"pid":15482,"attempt":2,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:32.447 15482 15482 I YinliuPlayback: {"event":"failed_track_auto_skip","wall_ms":1795717592445,"elapsed_ms":659847224,"pid":15482,"visited_tracks":9,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:33.486 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717593485,"elapsed_ms":659848263,"pid":15482,"attempt":0,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:34.276 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717594274,"elapsed_ms":659849053,"pid":15482,"attempt":1,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:36.736 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717596734,"elapsed_ms":659851512,"pid":15482,"attempt":2,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:36.739 15482 15482 I YinliuPlayback: {"event":"failed_track_auto_skip","wall_ms":1795717596736,"elapsed_ms":659851515,"pid":15482,"visited_tracks":10,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:37.789 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717597787,"elapsed_ms":659852566,"pid":15482,"attempt":0,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:38.620 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717598619,"elapsed_ms":659853397,"pid":15482,"attempt":1,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:40.529 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717600527,"elapsed_ms":659855306,"pid":15482,"attempt":2,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:40.531 15482 15482 I YinliuPlayback: {"event":"failed_track_auto_skip","wall_ms":1795717600530,"elapsed_ms":659855308,"pid":15482,"visited_tracks":11,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:40.864 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717600862,"elapsed_ms":659855641,"pid":15482,"attempt":0,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:41.750 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717601748,"elapsed_ms":659856527,"pid":15482,"attempt":1,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:44.229 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717604227,"elapsed_ms":659859006,"pid":15482,"attempt":2,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:44.231 15482 15482 I YinliuPlayback: {"event":"failed_track_auto_skip","wall_ms":1795717604230,"elapsed_ms":659859008,"pid":15482,"visited_tracks":12,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:44.576 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717604574,"elapsed_ms":659859353,"pid":15482,"attempt":0,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:45.479 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717605478,"elapsed_ms":659860256,"pid":15482,"attempt":1,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:47.393 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717607391,"elapsed_ms":659862170,"pid":15482,"attempt":2,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:47.395 15482 15482 I YinliuPlayback: {"event":"failed_track_auto_skip","wall_ms":1795717607393,"elapsed_ms":659862172,"pid":15482,"visited_tracks":13,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:48.470 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717608468,"elapsed_ms":659863246,"pid":15482,"attempt":0,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:49.299 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717609297,"elapsed_ms":659864075,"pid":15482,"attempt":1,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:51.188 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717611186,"elapsed_ms":659865965,"pid":15482,"attempt":2,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:51.190 15482 15482 I YinliuPlayback: {"event":"failed_track_auto_skip","wall_ms":1795717611188,"elapsed_ms":659865967,"pid":15482,"visited_tracks":14,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:52.282 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717612280,"elapsed_ms":659867058,"pid":15482,"attempt":0,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:53.932 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717613931,"elapsed_ms":659868709,"pid":15482,"attempt":1,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:56.418 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717616416,"elapsed_ms":659871194,"pid":15482,"attempt":2,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:56.422 15482 15482 I YinliuPlayback: {"event":"failed_track_auto_skip","wall_ms":1795717616420,"elapsed_ms":659871199,"pid":15482,"visited_tracks":15,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:56.753 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717616752,"elapsed_ms":659871530,"pid":15482,"attempt":0,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:26:58.288 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717618286,"elapsed_ms":659873064,"pid":15482,"attempt":1,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:27:00.203 15482 15482 I YinliuPlayback: {"event":"queue_retry","wall_ms":1795717620202,"elapsed_ms":659874980,"pid":15482,"attempt":2,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:27:00.205 15482 15482 I YinliuPlayback: {"event":"failed_track_auto_skip_exhausted","wall_ms":1795717620204,"elapsed_ms":659874982,"pid":15482,"visited_tracks":15,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:27:00.210 15482 15482 I YinliuPlayback: {"event":"transition_released","wall_ms":1795717620208,"elapsed_ms":659874987,"pid":15482,"cpu":false,"wifi":false,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:27:00.213 15482 15482 I YinliuPlayback: {"event":"resolve_failed","wall_ms":1795717620212,"elapsed_ms":659874990,"pid":15482,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:27:00.214 15482 15482 I YinliuPlayback: {"event":"queue_request_failed","wall_ms":1795717620213,"elapsed_ms":659874992,"pid":15482,"cause_types":"IllegalStateException","doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:27:00.231 15482 15482 I YinliuPlayback: {"event":"transition_released","wall_ms":1795717620229,"elapsed_ms":659875008,"pid":15482,"cpu":false,"wifi":false,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:27:00.232 15482 15482 I YinliuPlayback: {"event":"service_player_state","wall_ms":1795717620231,"elapsed_ms":659875009,"pid":15482,"state":1,"play_when_ready":true,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:27:00.232 15482 15529 D MediaCodec: keep callback message for reclaim
+11-27 02:27:00.232 15482 20444 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+11-27 02:27:00.232 15482 20444 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 3(24576 size) total buffers - 1(8192 size) used buffers - 8162/8167 (recycle/alloc) - 10/16302 (fetch/transfer)
+11-27 02:27:00.233 15482 20444 W Codec2Client: query -- param skipped: index = 1342179345.
+11-27 02:27:00.233 15482 20444 W Codec2Client: query -- param skipped: index = 2415921170.
+11-27 02:27:00.234 15482 20444 W MessageQueue: Handler (android.media.MediaCodec$EventHandler) {348bae8} sending message to a Handler on a dead thread
+11-27 02:27:00.234 15482 20444 W MessageQueue: java.lang.IllegalStateException: Handler (android.media.MediaCodec$EventHandler) {348bae8} sending message to a Handler on a dead thread
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.os.MessageQueue.logDeadThread(MessageQueue.java:1452)
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.os.MessageQueue.enqueueMessageLegacy(MessageQueue.java:1465)
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.os.MessageQueue.enqueueMessage(MessageQueue.java:1539)
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.os.Handler.enqueueMessage(Handler.java:829)
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.os.Handler.sendMessageAtTime(Handler.java:771)
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.os.Handler.sendMessageDelayed(Handler.java:741)
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.os.Handler.sendMessage(Handler.java:679)
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.media.MediaCodec.postEventFromNative(MediaCodec.java:6045)
+11-27 02:27:00.234 15482 20444 W MessageQueue: Handler (android.media.MediaCodec$EventHandler) {348bae8} sending message to a Handler on a dead thread
+11-27 02:27:00.234 15482 20444 W MessageQueue: java.lang.IllegalStateException: Handler (android.media.MediaCodec$EventHandler) {348bae8} sending message to a Handler on a dead thread
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.os.MessageQueue.logDeadThread(MessageQueue.java:1452)
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.os.MessageQueue.enqueueMessageLegacy(MessageQueue.java:1465)
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.os.MessageQueue.enqueueMessage(MessageQueue.java:1539)
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.os.Handler.enqueueMessage(Handler.java:829)
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.os.Handler.sendMessageAtTime(Handler.java:771)
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.os.Handler.sendMessageDelayed(Handler.java:741)
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.os.Handler.sendMessage(Handler.java:679)
+11-27 02:27:00.234 15482 20444 W MessageQueue: 	at android.media.MediaCodec.postEventFromNative(MediaCodec.java:6045)
+11-27 02:27:00.235 15482 20444 W MessageQueue: Handler (android.media.MediaCodec$EventHandler) {348bae8} sending message to a Handler on a dead thread
+11-27 02:27:00.235 15482 20444 W MessageQueue: java.lang.IllegalStateException: Handler (android.media.MediaCodec$EventHandler) {348bae8} sending message to a Handler on a dead thread
+11-27 02:27:00.235 15482 20444 W MessageQueue: 	at android.os.MessageQueue.logDeadThread(MessageQueue.java:1452)
+11-27 02:27:00.235 15482 20444 W MessageQueue: 	at android.os.MessageQueue.enqueueMessageLegacy(MessageQueue.java:1465)
+11-27 02:27:00.235 15482 20444 W MessageQueue: 	at android.os.MessageQueue.enqueueMessage(MessageQueue.java:1539)
+11-27 02:27:00.235 15482 20444 W MessageQueue: 	at android.os.Handler.enqueueMessage(Handler.java:829)
+11-27 02:27:00.235 15482 20444 W MessageQueue: 	at android.os.Handler.sendMessageAtTime(Handler.java:771)
+11-27 02:27:00.235 15482 20444 W MessageQueue: 	at android.os.Handler.sendMessageDelayed(Handler.java:741)
+11-27 02:27:00.235 15482 20444 W MessageQueue: 	at android.os.Handler.sendMessage(Handler.java:679)
+11-27 02:27:00.235 15482 20444 W MessageQueue: 	at android.media.MediaCodec.postEventFromNative(MediaCodec.java:6045)
+11-27 02:27:00.235 15482 20444 D CCodecBufferChannel: [c2.android.mp3.decoder#548] MediaCodec discarded an unknown buffer
+11-27 02:27:00.235 15482 20444 D CCodecBufferChannel: [c2.android.mp3.decoder#548] MediaCodec discarded an unknown buffer
+11-27 02:27:00.235 15482 20444 D CCodecBufferChannel: [c2.android.mp3.decoder#548] MediaCodec discarded an unknown buffer
+11-27 02:27:00.235 15482 20444 D CCodecBufferChannel: [c2.android.mp3.decoder#548] MediaCodec discarded an unknown buffer
+11-27 02:27:00.244 15482 20444 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+11-27 02:27:05.239 15482 20447 D BufferPoolAccessor2.0: bufferpool2 0xb4000074c038d0d8 : 0(0 size) total buffers - 0(0 size) used buffers - 8164/8171 (recycle/alloc) - 10/16302 (fetch/transfer)
+11-27 02:27:05.239 15482 20447 D BufferPoolAccessor2.0: evictor expired: 1, evicted: 1
+11-27 02:29:18.793 15482 15482 I YinliuPlayback: {"event":"transition_released","wall_ms":1795717758792,"elapsed_ms":660013570,"pid":15482,"cpu":false,"wifi":false,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:29:18.794 15482 15482 I YinliuPlayback: {"event":"service_play_intent","wall_ms":1795717758794,"elapsed_ms":660013572,"pid":15482,"play_when_ready":false,"reason":1,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}
+11-27 02:29:18.795 15482 15482 I YinliuPlayback: {"event":"transition_released","wall_ms":1795717758794,"elapsed_ms":660013573,"pid":15482,"cpu":false,"wifi":false,"doze":false,"interactive":true,"battery_exempt":false,"power_save":false,"plugged":true,"network":"wifi","network_validated":true}

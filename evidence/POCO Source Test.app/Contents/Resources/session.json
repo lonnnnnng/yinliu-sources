@@ -1,0 +1,17 @@
+{
+  "adb": "/Users/long/Library/Android/sdk/platform-tools/adb",
+  "selected": {
+    "serial": "31936bb6",
+    "state": "device",
+    "model": "POCO F2 Pro"
+  },
+  "scrcpy_args": [
+    "--serial=31936bb6",
+    "--no-audio",
+    "--window-title=POCO Source Test",
+    "--max-size=1280",
+    "--max-fps=30"
+  ],
+  "log_dir": "/Users/long/Library/Logs/AndroidDeviceDebug/local.long.android-debug.ea96c1c673c14f468001d628dd7a042f",
+  "bundle_id": "local.long.android-debug.ea96c1c673c14f468001d628dd7a042f"
+}

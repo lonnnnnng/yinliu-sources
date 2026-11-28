@@ -1,0 +1,101 @@
+[
+  {
+    "event": "transition_released",
+    "wall_ms": 1795803810139
+  },
+  {
+    "event": "transition_released",
+    "wall_ms": 1795803810160
+  },
+  {
+    "event": "service_play_intent",
+    "wall_ms": 1795803810161
+  },
+  {
+    "event": "transition_released",
+    "wall_ms": 1795803810162
+  },
+  {
+    "event": "transition_awake",
+    "wall_ms": 1795803810640
+  },
+  {
+    "event": "resolve_started",
+    "wall_ms": 1795803810641
+  },
+  {
+    "event": "service_player_state",
+    "wall_ms": 1795803811039,
+    "state": 2
+  },
+  {
+    "event": "service_play_intent",
+    "wall_ms": 1795803811042
+  },
+  {
+    "event": "service_player_state",
+    "wall_ms": 1795803811180,
+    "state": 3
+  },
+  {
+    "event": "transition_released",
+    "wall_ms": 1795803811182
+  },
+  {
+    "event": "transition_released",
+    "wall_ms": 1795803812188
+  },
+  {
+    "event": "resolve_succeeded",
+    "wall_ms": 1795803812192,
+    "duration_ms": 1554
+  },
+  {
+    "event": "service_player_state",
+    "wall_ms": 1795804041909,
+    "state": 4
+  },
+  {
+    "event": "transition_awake",
+    "wall_ms": 1795804041915
+  },
+  {
+    "event": "queue_command_received",
+    "wall_ms": 1795804041916
+  },
+  {
+    "event": "transition_awake",
+    "wall_ms": 1795804041919
+  },
+  {
+    "event": "resolve_started",
+    "wall_ms": 1795804041921
+  },
+  {
+    "event": "auto_next_dispatched",
+    "wall_ms": 1795804041926
+  },
+  {
+    "event": "service_player_state",
+    "wall_ms": 1795804041974,
+    "state": 2
+  },
+  {
+    "event": "service_player_state",
+    "wall_ms": 1795804042012,
+    "state": 3
+  },
+  {
+    "event": "transition_released",
+    "wall_ms": 1795804042014
+  },
+  {
+    "event": "transition_released",
+    "wall_ms": 1795804043017
+  },
+  {
+    "event": "resolve_succeeded",
+    "wall_ms": 1795804043022,
+    "duration_ms": 1104
+  }
+]

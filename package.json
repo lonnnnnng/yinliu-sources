@@ -1,0 +1,22 @@
+{
+  "name": "yinliu-direct-sources",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0",
+  "scripts": {
+    "build:netease": "node tools/build-netease.mjs",
+    "probe:netease": "node tools/build-netease-probe.mjs",
+    "test": "node --test test/*.test.mjs",
+    "verify:live": "node tools/verify-live.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@noble/ciphers": "1.3.0",
+    "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.0",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.2"
+  }
+}

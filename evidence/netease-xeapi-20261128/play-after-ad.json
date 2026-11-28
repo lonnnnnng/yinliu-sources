@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "result": {
+    "songId": "16593584",
+    "protocol": "xeapi",
+    "timeMs": 230533,
+    "bitrate": 128000,
+    "preview": false
+  }
+}

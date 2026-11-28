@@ -1,0 +1,70 @@
+{
+  "date": "2026-11-28",
+  "timezone": "Asia/Shanghai",
+  "device": "POCO F2 Pro",
+  "app": "yinliu 1.0.1",
+  "sourceVersion": "0.2.0",
+  "sha256": "df352803d98905e37f9bdd4e792e6d1ebe9c25c913d7320284f1225ad004b98e",
+  "tests": {
+    "node": 57,
+    "nodePassed": 57,
+    "quickjs": 8,
+    "quickjsPassed": 8
+  },
+  "rightsExpired": {
+    "ok": true,
+    "result": {
+      "code": 200,
+      "status": "UNLOCK",
+      "rightsRemainingTime": 0,
+      "rightsEndTime": 0,
+      "receivedAt": 1795803309607
+    }
+  },
+  "playExpired": {
+    "ok": false,
+    "error": "网易云返回试听或时长不完整，请检查登录态和免费听权益"
+  },
+  "rightsAfterAd": {
+    "ok": true,
+    "result": {
+      "code": 200,
+      "status": "UNLOCK",
+      "rightsRemainingTime": 1751302,
+      "rightsEndTime": 1795805270344,
+      "receivedAt": 1795803518280
+    }
+  },
+  "playAfterAd": {
+    "ok": true,
+    "result": {
+      "songId": "16593584",
+      "protocol": "xeapi",
+      "timeMs": 230533,
+      "bitrate": 128000,
+      "preview": false
+    }
+  },
+  "originalPlayback": {
+    "title": "National Anthem",
+    "artist": "Lana Del Rey",
+    "displayDuration": "3:50",
+    "resolver": "音流·网易云 XEAPI 直连",
+    "quality": "128k",
+    "readyMs": 1795803811180,
+    "endedMs": 1795804041909,
+    "elapsedMs": 230729,
+    "seekUsed": false
+  },
+  "final": {
+    "playbackPaused": true,
+    "neteaseEnabled": true,
+    "kugouEnabled": true,
+    "offlineProbeDisabled": true,
+    "clipboardCleared": true,
+    "adbForwardRemoved": true,
+    "verifierPid": 7869,
+    "yinliuRepositoryChanged": false,
+    "uploaded": false
+  }
+}

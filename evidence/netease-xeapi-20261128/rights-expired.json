@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "result": {
+    "code": 200,
+    "status": "UNLOCK",
+    "rightsRemainingTime": 0,
+    "rightsEndTime": 0,
+    "receivedAt": 1795803309607
+  }
+}

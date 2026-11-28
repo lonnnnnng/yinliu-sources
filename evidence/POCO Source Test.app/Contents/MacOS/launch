@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /opt/homebrew/opt/python@3.14/libexec/bin/python3 '/Users/long/Documents/CodexProjects/github/yinliu-sources/evidence/POCO Source Test.app/Contents/Resources/android_debug.py' _app-run '/Users/long/Documents/CodexProjects/github/yinliu-sources/evidence/POCO Source Test.app'

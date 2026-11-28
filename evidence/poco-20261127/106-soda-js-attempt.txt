@@ -1,0 +1,65 @@
+MEDIA SESSION SERVICE (dumpsys media_session)
+
+5 sessions listeners.
+Global priority session is com.android.server.telecom/HeadsetMediaButton/1 (userId=0)
+  HeadsetMediaButton com.android.server.telecom/HeadsetMediaButton/1 (userId=0)
+    ownerPid=1754, ownerUid=1000, userId=0
+    package=com.android.server.telecom
+    launchIntent=null
+    mediaButtonReceiver=null
+    active=false
+    flags=65537
+    rating type=0
+    controllers: 0
+    state=null
+    audioAttrs=AudioAttributes: usage=USAGE_VOICE_COMMUNICATION content=CONTENT_TYPE_SPEECH flags=0x800(FLAG_MUTE_HAPTIC)  tags= bundle=null
+    volumeType=LOCAL, controlType=ABSOLUTE, max=0, current=0, volumeControlId=null
+    metadata: null
+    queueTitle=null, size=0
+User Records:
+Record for full_user=0
+  Volume key long-press listener: null
+  Volume key long-press listener package: 
+  Media key listener: null
+  Media key listener package: 
+  OnMediaKeyEventDispatchedListener: added 0 listener(s)
+  OnMediaKeyEventSessionChangedListener: added 1 listener(s)
+    from com.android.bluetooth
+  Last MediaButtonReceiver: MBR {pi=null, componentName=ComponentInfo{com.lonnnnnng.musicplayer/androidx.media3.session.MediaButtonReceiver}, type=1, pkg=com.lonnnnnng.musicplayer}
+  Media button session is com.lonnnnnng.musicplayer/androidx.media3.session.id./40 (userId=0)
+  Sessions Stack - have 2 sessions:
+    androidx.media3.session.id. com.lonnnnnng.musicplayer/androidx.media3.session.id./40 (userId=0)
+      ownerPid=22086, ownerUid=10609, userId=0
+      package=com.lonnnnnng.musicplayer
+      launchIntent=PendingIntent{91bb251: PendingIntentRecord{8141f12 com.lonnnnnng.musicplayer startActivity (allowlist: 7e9407c:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}}
+      mediaButtonReceiver=MBR {pi=null, componentName=ComponentInfo{com.lonnnnnng.musicplayer/androidx.media3.session.MediaButtonReceiver}, type=1, pkg=com.lonnnnnng.musicplayer}
+      active=true
+      flags=7
+      rating type=0
+      controllers: 8
+      state=PlaybackState {state=PAUSED(2), position=105180, buffered position=196571, speed=0.0, updated=685752988, actions=7340029, custom actions=[], active item id=0, error=null}
+      audioAttrs=AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MUSIC flags=0x800(FLAG_MUTE_HAPTIC)  tags= bundle=null
+      volumeType=LOCAL, controlType=ABSOLUTE, max=0, current=0, volumeControlId=null
+      metadata: size=10, description=<em>National Anthem</em> (2nd Demo), Lana Del Rey, Born To Die (Demos)
+      queueTitle=null, size=1
+    androidx.media3.session.id. teikengstudio.xmpro/androidx.media3.session.id./41 (userId=0)
+      ownerPid=18738, ownerUid=10604, userId=0
+      package=teikengstudio.xmpro
+      launchIntent=PendingIntent{c8e6354: PendingIntentRecord{1dc12fd teikengstudio.xmpro startActivity}}
+      mediaButtonReceiver=null
+      active=true
+      flags=7
+      rating type=0
+      controllers: 1
+      state=PlaybackState {state=NONE(0), position=0, buffered position=0, speed=0.0, updated=685411266, actions=7339703, custom actions=[], active item id=0, error=null}
+      audioAttrs=AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN flags=0x800(FLAG_MUTE_HAPTIC)  tags= bundle=null
+      volumeType=LOCAL, controlType=ABSOLUTE, max=0, current=0, volumeControlId=null
+      metadata: null
+      queueTitle=null, size=0
+Audio playback (lastly played comes first)
+  uid=10609 packages=com.lonnnnnng.musicplayer 
+Media session config:
+  media_button_receiver_fgs_allowlist_duration_ms: [cur: 10000, def: 10000]
+  media_session_calback_fgs_allowlist_duration_ms: [cur: 10000, def: 10000]
+  media_session_callback_fgs_while_in_use_temp_allow_duration_ms: [cur: 10000, def: 10000]
+  media_session_temp_user_engaged_duration_ms: [cur: 600000, def: 600000]
