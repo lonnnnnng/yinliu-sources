@@ -1,5 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
+}
+
+// long: 正式签名从仓库外的 keystore.properties 读取（该文件与密钥库均被 .gitignore 排除）。
+// 缺失时 release 构建改为无签名产物，避免误用调试证书发布。
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
 }
 
 android {
@@ -10,14 +19,28 @@ android {
         applicationId = "com.lonng.musicverify"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.2.2"
+        versionCode = 8
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    signingConfigs {
+        if (keystoreProperties.getProperty("storeFile") != null) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                // long: 显式启用 v2/v3 签名方案，旧设备回落 v1。
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
     buildTypes {
         getByName("release") {
-            // long: 测试版沿用已安装验证器的开发证书，保持可覆盖更新；证书私钥不进入仓库。
-            signingConfig = signingConfigs.getByName("debug")
+            // long: 有正式密钥就用正式证书；没有则保持未签名，绝不回退到 debug 证书。
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
         }
     }

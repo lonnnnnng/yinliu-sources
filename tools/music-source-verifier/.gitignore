@@ -4,3 +4,8 @@ local.properties
 .idea/
 *.iml
 .DS_Store
+# 正式签名：密钥库与口令绝不入库
+keystore.properties
+*.jks
+*.keystore
+*.p12

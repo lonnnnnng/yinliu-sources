@@ -1,18 +1,24 @@
 {
-  "version": "0.2.2",
-  "versionCode": 7,
+  "version": "1.0.0",
+  "versionCode": 8,
   "package": "com.lonng.musicverify",
   "buildType": "release",
   "debuggable": false,
-  "signatureType": "Android Debug certificate, experimental distribution",
-  "certificateSha256": "6c8823ff4295d7b29e8e2c58b13c864f795b082255b67c80aa8cb783155e3899",
-  "apkSha256": "ed70445691827e629f5dfcfa296f4689e942e2766256259723683d76fc57b202",
-  "apkBytes": 5504856,
+  "signatureType": "Production release certificate (RSA 4096, self-signed, validity ~27y)",
+  "certificateSha256": "596965e4d83a99b1bf8f90e69f520bf79b7cc48970fbaa2cac6194bbea089257",
+  "apkSha256": "87771ca3c5313fdf9b03539af7ab777d0c9778796a68a5cedd85fc85a7e10bb0",
+  "apkBytes": 5537669,
   "unitTests": 8,
   "unitFailures": 0,
   "playbackFixtures": "passed",
   "lint": "passed",
   "deviceAcceptance": false,
   "rewardClaimImplementationIncluded": true,
-  "notes": "不再内置任何解析源；URL/文件/仓库三种加载，加载后显示 SHA-256；新增手动领取按钮"
+  "notes": "正式证书签名；不再内置解析源；URL/文件/仓库三种加载；手动领取按钮；播放控件为进度条",
+  "certificateDN": "CN=long, OU=Music Source Verifier, O=lonnnnnng, L=Shanghai, ST=Shanghai, C=CN",
+  "signingSchemes": [
+    "v2",
+    "v3"
+  ],
+  "upgradeCompatibility": "与 0.1.x/0.2.x 不可覆盖安装（旧版为 debug 证书）；需先卸载"
 }

@@ -1,9 +1,22 @@
-# 音乐源验证器 0.2.2
+# 音乐源验证器 1.0.0
 
 Android独立验证工具。本人通过平台网页或酷狗概念版扫码登录后，读取当前工具登录会话，复制对应源配置，并验证已有账号权益下的播放地址。包名 `com.lonng.musicverify`，最低Android 8.0。
 
-## 本版新增
+## 签名
 
+本版起改用**正式发布证书**（RSA 4096，有效期约 27 年，DN `CN=long, OU=Music Source Verifier, O=lonnnnnng, C=CN`），
+证书 SHA-256 指纹 `596965e4d83a99b1bf8f90e69f520bf79b7cc48970fbaa2cac6194bbea089257`。
+
+密钥库与口令放在仓库之外（`~/.android-keys/musicverify-release.jks` 与根目录 `keystore.properties`），
+两者均被 `.gitignore` 排除；`keystore.properties.example` 提供字段说明，不含真实值。
+缺失签名配置时 release 构建产出**未签名 APK**，不会回退到 debug 证书。
+
+> **与 0.1.x / 0.2.x 不能覆盖安装**：那些版本用的是 Android Debug 开发证书。
+> 安装本版前需要先卸载旧包（会清除该工具的 WebView 登录态，需重新登录）。
+
+## 本版变更
+
+- **签名**：从 Android Debug 开发证书切换为正式发布证书。
 - **播放控件改为进度条**：本工具只测音频，没有视频画面。移除 `PlayerView` 与 190dp 黑色窗口，
   改为「0:00 / 0:00」时间标签 + 横向进度条，播放时实时推进。`media3-ui` 依赖已不再被引用。
 - **去掉内置源**，改为 URL / 文件 / 仓库三种加载（见下）。
