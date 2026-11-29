@@ -79,14 +79,44 @@
 
 ## 导入与登录配置
 
-在音流“设置 → 播放解析源”从文件导入，或使用对应URL。导入后启用所需源，并在音源配置中填写本人凭据；内容来源也需要启用对应平台。
+在音流“设置 → 播放解析源”右上角点 **URL 导入**，粘贴下表任一链接即可；也可以从文件导入。导入后启用所需源，并在音源配置中填写本人凭据；内容来源也需要启用对应平台。
 
-| 源 | URL导入 |
-| --- | --- |
-| 网易云 | [netease.js](https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/netease.js) |
-| 酷狗概念版 | [kugou-concept.js](https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/kugou-concept.js) |
+每个渠道给两条地址，内容完全相同（已用 SHA-256 核对）：
 
-这些是仓库的导入地址，不是本轮已推送或远端版本已核验的声明。需要固定版本时使用已核对的提交对应文件。
+- **GitHub raw**：官方直连，国内网络可能不稳定
+- **gh-proxy 加速**：`https://gh-proxy.com/` 前缀拼接，国内更快；第三方中转，可用性不由本仓库保证
+
+### 完整渠道清单（12 个源）
+
+| 渠道 | raw.githubusercontent.com | gh-proxy 加速 |
+| --- | --- | --- |
+| 网易云 XEAPI 直连 0.4.1 | `https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/netease.js` | `https://gh-proxy.com/https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/netease.js` |
+| 酷狗概念直连 0.3.0 | `https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/kugou-concept.js` | `https://gh-proxy.com/https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/kugou-concept.js` |
+| QQ 音乐 | `https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/qqmusic.js` | `https://gh-proxy.com/https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/qqmusic.js` |
+| 酷我音乐 | `https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/kuwo.js` | `https://gh-proxy.com/https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/kuwo.js` |
+| 咪咕音乐 | `https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/migu.js` | `https://gh-proxy.com/https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/migu.js` |
+| 千千音乐 | `https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/qianqian.js` | `https://gh-proxy.com/https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/qianqian.js` |
+| 哔哩哔哩音频直连 | `https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/bilibili.js` | `https://gh-proxy.com/https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/bilibili.js` |
+| B 站本机转发（需本机服务） | `https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/bilibili-local.js` | `https://gh-proxy.com/https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/bilibili-local.js` |
+| 5sing | `https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/fivesing.js` | `https://gh-proxy.com/https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/fivesing.js` |
+| JOOX | `https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/joox.js` | `https://gh-proxy.com/https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/joox.js` |
+| Jamendo | `https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/jamendo.js` | `https://gh-proxy.com/https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/jamendo.js` |
+| 汽水音乐（候选，未验收） | `https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/soda.js` | `https://gh-proxy.com/https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/soda.js` |
+
+> 只有网易云与酷狗概念版经过本项目真机验收并接入自动领额度。其余 10 个是协议候选源，是否可用以 [ACCEPTANCE.md](ACCEPTANCE.md) 的渠道表为准；汽水目前真机验收失败，不能算可用源。
+
+### 固定版本 / 立即拿到新版
+
+raw 链接有约 5 分钟 CDN 缓存。要锁定版本或跳过缓存，用 jsDelivr 并带 commit：
+
+```
+https://cdn.jsdelivr.net/gh/lonnnnnng/yinliu-sources@<commit>/sources/netease.js
+https://cdn.jsdelivr.net/gh/lonnnnnng/yinliu-sources@<commit>/sources/kugou-concept.js
+```
+
+本条 commit 可用 `7161a69`（README 补充提交）；源文件在该 commit 未变动，内容与 `main` 一致。
+
+### 登录所需凭据
 
 | 平台 | 登录播放所需 | 可选设备信息 |
 | --- | --- | --- |
