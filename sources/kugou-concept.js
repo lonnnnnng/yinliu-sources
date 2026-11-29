@@ -85,8 +85,17 @@
         if (Object.keys(response.headers || {}).some(k => k.toLowerCase() === 'ssa-code')) {
           reject(new Error('酷狗要求设备或账号验证')); return;
         }
-        try { resolve(JSON.parse(body == null ? response.body : body)); }
-        catch (_) { reject(new Error('检测响应不是 JSON')); }
+        // long: 宿主会把 bodyText 预解析成对象再传给回调（见 UserApiPreload 的 __lx_dispatch__），
+        // 直接 JSON.parse(object) 会把它转成 "[object Object]" 并抛语法错误。
+        // 必须像 readJson 那样先判断类型，只有字符串才 parse。
+        let result = body == null ? response.body : body;
+        if (typeof result === 'string') {
+          try { result = JSON.parse(result); } catch (_) { reject(new Error('检测响应不是 JSON')); return; }
+        }
+        if (!result || typeof result !== 'object' || Array.isArray(result)) {
+          reject(new Error('检测响应结构无效')); return;
+        }
+        resolve(result);
       });
     } catch (_) { clearTimeout(timer); reject(new Error('检测请求无法发起')); }
   });
