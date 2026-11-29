@@ -762,10 +762,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun downloadSource(url: String): String {
-        val request = okhttp3.Request.Builder().url(url).get().build()
+        // long: raw.githubusercontent 有 5 分钟 CDN 缓存，必须显式绕过，
+        // 否则"获取仓库最新源"会拉到旧内容而不自知（本轮实测就命中了这个坑）。
+        val request = okhttp3.Request.Builder()
+            .url(url)
+            .header("Cache-Control", "no-cache, no-store, max-age=0")
+            .header("Pragma", "no-cache")
+            .get()
+            .build()
         val client = okhttp3.OkHttpClient.Builder()
             .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            // long: 客户端侧也不留缓存，保证每次点击都是真实拉取。
+            .cache(null)
             .build()
         client.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "HTTP ${response.code}" }

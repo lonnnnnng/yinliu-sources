@@ -1,18 +1,18 @@
 {
-  "version": "0.1.3",
-  "versionCode": 4,
+  "version": "0.2.1",
+  "versionCode": 6,
   "package": "com.lonng.musicverify",
   "buildType": "release",
   "debuggable": false,
   "signatureType": "Android Debug certificate, experimental distribution",
   "certificateSha256": "6c8823ff4295d7b29e8e2c58b13c864f795b082255b67c80aa8cb783155e3899",
-  "apkSha256": "63f34b4396e983b61c3b5f512753bfed8192821827eab063f3ce4c553f9685f7",
-  "apkBytes": 5556607,
+  "apkSha256": "712b0a39b5a7dcd2a5d18bc9c7d003cfe64e9e53ad883d043cbea4fa5b97e428",
+  "apkBytes": 5504032,
   "unitTests": 8,
   "unitFailures": 0,
   "playbackFixtures": "passed",
   "lint": "passed",
   "deviceAcceptance": false,
   "rewardClaimImplementationIncluded": true,
-  "notes": "内嵌 sources/ 完整生产源（含自动补领与账号检测），不再是移除领奖的精简适配器"
+  "notes": "不再内置任何解析源；URL/文件/仓库三种加载，加载后显示 SHA-256；新增手动领取按钮"
 }
