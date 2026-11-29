@@ -15,9 +15,13 @@
 3. 打开音源配置，填入本人凭据
 4. 内容来源里也启用对应平台
 
+### 网易云
 ```
-网易云  https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/netease.js
-酷狗    https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/kugou-concept.js
+https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/netease.js
+```
+### 酷狗
+```
+https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/kugou-concept.js
 ```
 
 国内网络不稳定时，给链接加 `https://gh-proxy.com/` 前缀（第三方中转，可用性不由本仓库保证）。
