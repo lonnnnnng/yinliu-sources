@@ -3786,6 +3786,69 @@
       };
       return lastRights;
     };
+    const VIP_PATH = "/api/music-vip-membership/client/vip/info";
+    const probeAccount = async (overrideCookie) => {
+      if (typeof overrideCookie === "string") {
+        const next = trim(overrideCookie);
+        if (next !== cookie) {
+          cookie = next;
+          session = null;
+          generation++;
+          localDevice = "";
+        }
+      }
+      const ctx = context();
+      const lines = [];
+      if (!ctx.parsed.MUSIC_U) {
+        return { ok: false, lines: ["\u672A\u914D\u7F6E MUSIC_U\uFF0C\u5F53\u524D\u4E3A\u533F\u540D\u6A21\u5F0F\uFF1AVIP \u66F2\u53EA\u80FD\u8BD5\u542C"] };
+      }
+      try {
+        const r = await xeapi(ctx, PROFILE_PATH, {});
+        const profile = r.data && r.data.profile || r.profile || null;
+        const uid = Number(profile && profile.userId || 0);
+        if (!(uid > 0)) return { ok: false, lines: ["\u767B\u5F55\u5DF2\u5931\u6548\uFF1A\u8D26\u53F7\u63A5\u53E3\u672A\u8FD4\u56DE userId\uFF0C\u8BF7\u91CD\u65B0\u914D\u7F6E MUSIC_U"] };
+        lines.push("\u8D26\u53F7\uFF1A" + trim(profile.nickname || "(\u65E0\u6635\u79F0)") + "\uFF08UID " + uid + "\uFF09");
+      } catch (error) {
+        const code = Number(error && error.code || 0);
+        return { ok: false, lines: [code === 301 ? "\u767B\u5F55\u5DF2\u5931\u6548\uFF08301 \u672A\u767B\u5F55\uFF09\uFF0C\u8BF7\u91CD\u65B0\u914D\u7F6E MUSIC_U" : "\u767B\u5F55\u6001\u672A\u80FD\u786E\u8BA4\uFF08code=" + code + "\uFF09\uFF0C\u53EF\u80FD\u662F\u7F51\u7EDC\u6216\u5BC6\u94A5\u5F02\u5E38\uFF0C\u8BF7\u91CD\u8BD5"] };
+      }
+      try {
+        const r = await xeapi(ctx, VIP_PATH, {});
+        const d = r.data || {};
+        const assoc = d.associator || {};
+        const expire = Number(assoc.expireTime) || 0;
+        const level = Number(d.redVipLevel) || 0;
+        const now = Date.now();
+        if (expire > now) {
+          lines.push("\u4F1A\u5458\uFF1A\u9ED1\u80F6 VIP V" + level + "\uFF0C\u5230\u671F " + clockTime(expire) + "\uFF08\u6709\u6548\uFF09");
+        } else if (expire > 0) {
+          lines.push("\u4F1A\u5458\uFF1A\u5DF2\u8FC7\u671F\uFF08" + clockTime(expire) + " \u5230\u671F\uFF0C\u7B49\u7EA7 V" + level + " \u4E3A\u5386\u53F2\u503C\uFF09");
+        } else {
+          lines.push("\u4F1A\u5458\uFF1A\u975E\u4F1A\u5458");
+        }
+      } catch (_) {
+        lines.push("\u4F1A\u5458\uFF1A\u8BFB\u53D6\u5931\u8D25");
+      }
+      try {
+        const rights = await readRights();
+        const minutes = Math.floor(rights.rightsRemainingTime / 6e4);
+        lines.push(minutes > 0 ? "\u514D\u8D39\u542C\uFF1A\u5269\u4F59 " + Math.floor(minutes / 60) + " \u5C0F\u65F6 " + minutes % 60 + " \u5206\u949F\uFF08\u5230\u671F " + clockTime(rights.rightsEndTime) + "\uFF09" : "\u514D\u8D39\u542C\uFF1A\u5DF2\u7528\u5C3D");
+      } catch (_) {
+        lines.push("\u514D\u8D39\u542C\uFF1A\u8BFB\u53D6\u5931\u8D25");
+      }
+      try {
+        const r = await xeapi(ctx, PLAYER_PATH, { ids: "[16593584]", level: "lossless", encodeType: "flac" });
+        const item = (r.data || [])[0] || {};
+        const br = Number(item.br) || 0;
+        const secs = Math.round((Number(item.time) || 0) / 1e3);
+        const tier = br >= 9e5 ? "FLAC \u65E0\u635F" : br >= 32e4 ? "320k" : br >= 128e3 ? "128k" : "\u672A\u77E5";
+        lines.push("\u5B9E\u6D4B\u300ANational Anthem\u300B\u8BF7\u6C42\u65E0\u635F \u2192 \u5B9E\u9645 " + tier + "\uFF08" + Math.round(br / 1e3) + "kbps\uFF0C" + secs + " \u79D2" + (secs >= 200 ? "\uFF0C\u5B8C\u6574\u66F2" : "\uFF0C\u7591\u4F3C\u8BD5\u542C") + "\uFF09");
+      } catch (_) {
+        lines.push("\u6863\u4F4D\u5B9E\u6D4B\uFF1A\u8BF7\u6C42\u5931\u8D25");
+      }
+      lines.push("\u7ED3\u8BBA\uFF1A\u514D\u8D39\u542C\u989D\u5EA6\u53EA\u51B3\u5B9A\u80FD\u5426\u64AD\u653E\u5B8C\u6574\u66F2\uFF0C\u4E0D\u63D0\u5347\u7801\u7387\uFF1B\u9AD8\u7801\u7387\u9700\u8981\u6709\u6548\u9ED1\u80F6\u4F1A\u5458");
+      return { ok: true, lines };
+    };
     const PROFILE_PATH = "/api/nuser/account/get";
     const probeStatus = async (overrideCookie) => {
       if (typeof overrideCookie === "string") {
@@ -3970,6 +4033,8 @@
       claimStatus: () => lastClaim,
       // long: 配置页打开时同步读取，避免等网络；refreshStatus 由调用方显式触发时才发请求。
       loginStatus: () => lastLogin,
+      // long: 配置页"检测"动作的入口；只有用户显式触发才会调用，播放路径不依赖它。
+      probeAccount,
       // long: 只判断 Cookie 里有没有 MUSIC_U，不发请求；标题在无网络时也能正确显示"未登录"。
       cookieHasUser: () => !!parseCookie(cookie).MUSIC_U,
       // long: 传 cookie 时先切到该 Cookie 再探测，供 onSave 立即拿到真实状态；不传则用当前配置。

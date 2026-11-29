@@ -148,6 +148,70 @@ export function createNeteaseClient(lx) {
       rightsEndTime: Math.max(0, Number(data.rightsEndTime) || 0), receivedAt: Date.now() };
     return lastRights;
   };
+  const VIP_PATH = '/api/music-vip-membership/client/vip/info';
+  // long: 配置页的"检测"动作：一次性把登录态、会员身份、免费听余额都读出来给人看。
+  // 与 probeStatus 分开，因为这里要发 3 个请求且只在用户显式触发时执行，不能进播放路径。
+  const probeAccount = async overrideCookie => {
+    if (typeof overrideCookie === 'string') {
+      const next = trim(overrideCookie);
+      if (next !== cookie) { cookie = next; session = null; generation++; localDevice = ''; }
+    }
+    const ctx = context();
+    const lines = [];
+    if (!ctx.parsed.MUSIC_U) {
+      return { ok: false, lines: ['未配置 MUSIC_U，当前为匿名模式：VIP 曲只能试听'] };
+    }
+    // 1) 登录态
+    try {
+      const r = await xeapi(ctx, PROFILE_PATH, {});
+      const profile = (r.data && r.data.profile) || r.profile || null;
+      const uid = Number((profile && profile.userId) || 0);
+      if (!(uid > 0)) return { ok: false, lines: ['登录已失效：账号接口未返回 userId，请重新配置 MUSIC_U'] };
+      lines.push('账号：' + trim(profile.nickname || '(无昵称)') + '（UID ' + uid + '）');
+    } catch (error) {
+      const code = Number((error && error.code) || 0);
+      return { ok: false, lines: [code === 301 ? '登录已失效（301 未登录），请重新配置 MUSIC_U'
+        : '登录态未能确认（code=' + code + '），可能是网络或密钥异常，请重试'] };
+    }
+    // 2) 会员身份
+    try {
+      const r = await xeapi(ctx, VIP_PATH, {});
+      const d = r.data || {};
+      const assoc = d.associator || {};
+      const expire = Number(assoc.expireTime) || 0;
+      const level = Number(d.redVipLevel) || 0;
+      const now = Date.now();
+      if (expire > now) {
+        lines.push('会员：黑胶 VIP V' + level + '，到期 ' + clockTime(expire) + '（有效）');
+      } else if (expire > 0) {
+        lines.push('会员：已过期（' + clockTime(expire) + ' 到期，等级 V' + level + ' 为历史值）');
+      } else {
+        lines.push('会员：非会员');
+      }
+    } catch (_) { lines.push('会员：读取失败'); }
+    // 3) 免费听余额
+    try {
+      const rights = await readRights();
+      const minutes = Math.floor(rights.rightsRemainingTime / 60000);
+      lines.push(minutes > 0
+        ? '免费听：剩余 ' + Math.floor(minutes / 60) + ' 小时 ' + (minutes % 60) + ' 分钟（到期 ' + clockTime(rights.rightsEndTime) + '）'
+        : '免费听：已用尽');
+    } catch (_) { lines.push('免费听：读取失败'); }
+    // 4) 实测档位上限：请求无损，按实际返回码率说明"能听到什么"
+    // long: 这一步是检测功能的核心差异点——免费听只决定"能否完整播放"，
+    // 会员身份才决定"给多高码率"，两者常被混为一谈。
+    try {
+      const r = await xeapi(ctx, PLAYER_PATH, { ids: '[16593584]', level: 'lossless', encodeType: 'flac' });
+      const item = (r.data || [])[0] || {};
+      const br = Number(item.br) || 0;
+      const secs = Math.round((Number(item.time) || 0) / 1000);
+      const tier = br >= 900000 ? 'FLAC 无损' : br >= 320000 ? '320k' : br >= 128000 ? '128k' : '未知';
+      lines.push('实测《National Anthem》请求无损 → 实际 ' + tier + '（' + Math.round(br / 1000) + 'kbps，' +
+        secs + ' 秒' + (secs >= 200 ? '，完整曲' : '，疑似试听') + '）');
+    } catch (_) { lines.push('档位实测：请求失败'); }
+    lines.push('结论：免费听额度只决定能否播放完整曲，不提升码率；高码率需要有效黑胶会员');
+    return { ok: true, lines };
+  };
   // long: 配置页要显示"未登录 / 登录失效 / 正常"，需要一个真实探测点。
   // 实测：权益接口对失效 token 仍返回 code=200 + 空 data，无法区分；账号详情接口才有 userProfile 可判定。
   // 两者都用 XEAPI，不额外引入 weapi 加密，也不消耗任何权益。
@@ -312,6 +376,8 @@ export function createNeteaseClient(lx) {
     claimStatus: () => lastClaim,
     // long: 配置页打开时同步读取，避免等网络；refreshStatus 由调用方显式触发时才发请求。
     loginStatus: () => lastLogin,
+    // long: 配置页"检测"动作的入口；只有用户显式触发才会调用，播放路径不依赖它。
+    probeAccount,
     // long: 只判断 Cookie 里有没有 MUSIC_U，不发请求；标题在无网络时也能正确显示"未登录"。
     cookieHasUser: () => !!parseCookie(cookie).MUSIC_U,
     // long: 传 cookie 时先切到该 Cookie 再探测，供 onSave 立即拿到真实状态；不传则用当前配置。

@@ -62,20 +62,74 @@
     };
   };
 
-  // long: 标题优先级：未登录 → 登录失效 → 待确认 → 正常（带今日广告额度）。
-  // 只看本地状态，不发网络请求，配置页秒开；真实探测由播放时的取址/补领更新这个状态。
-  const kugouTitle = () => {
+  // long: 标题固定为源名。音流配置对话框是 restoreConfiguration=false 的独立实例，
+  // 脚本在 showConfigView 时拿不到已存 Cookie，动态标题只会永远显示"未登录"而误导用户。
+  // 真实登录态与额度改由「账号检测」字段显式触发，结果直接显示在对话框内。
+  // long: 触发词同时接受中文与英文，方便不同输入法；英文也便于用 adb 复现验证。
+  const PROBE_WORDS = ['检测', 'check', 'probe'];
+  const kugouTitle = () => '酷狗概念直连';
+  // long: 探测专用请求：GET + 公共参数 + 签名，超时 4 秒，失败只抛固定文案。
+  const probeCall = (user, path, extra) => new Promise((resolve, reject) => {
+    const clienttime = String(Math.floor(Date.now() / 1000));
+    const params = { dfid: user.dfid, mid: user.mid, uuid: '-', appid: '3116', clientver: '11440',
+      clienttime, token: user.token, userid: user.userid, ...extra };
+    const timer = setTimeout(() => reject(new Error('检测请求超时')), 4000);
+    try {
+      request('https://gateway.kugou.com' + path + '?' + signedQuery(params), {
+        method: 'GET', timeout: 4000,
+        headers: { 'User-Agent': UA, Cookie: settings.cookie, dfid: user.dfid, mid: user.mid, clienttime,
+          'kg-rc': '1', 'kg-thash': '5d816a0', 'kg-rec': '1', 'kg-rf': 'B9EDA08A64250DEFFBCADDEE00F8F25F' },
+      }, (error, response, body) => {
+        clearTimeout(timer);
+        if (error || !response || response.statusCode !== 200) { reject(new Error('检测请求未完成')); return; }
+        if (Object.keys(response.headers || {}).some(k => k.toLowerCase() === 'ssa-code')) {
+          reject(new Error('酷狗要求设备或账号验证')); return;
+        }
+        try { resolve(JSON.parse(body == null ? response.body : body)); }
+        catch (_) { reject(new Error('检测响应不是 JSON')); }
+      });
+    } catch (_) { clearTimeout(timer); reject(new Error('检测请求无法发起')); }
+  });
+  // long: 独立的一次性探测：只读接口，不发领取请求，不消耗任何额度。
+  const probeAccount = async probeCookie => {
+    const lines = [];
+    if (probeCookie !== undefined && probeCookie !== null) settings.cookie = text(probeCookie);
     const user = account();
     if (!user.token || user.userid === '0') {
-      return '酷狗概念直连（未登录）';
+      return { ok: false, lines: ['未配置 token + userid，当前为匿名模式：酷狗多数 VIP 曲取不到地址'] };
     }
-    if (loginState.state === 'expired') {
-      return '酷狗概念直连（登录已失效，请重新配置）';
+    lines.push('账号：userid ' + user.userid + '，MID ' + (user.mid || '未设置') + '，dfid ' + (user.dfid === '-' ? '未登记' : '已设置'));
+    // 1) 用只读的广告额度接口判断登录态是否有效
+    let quota = null;
+    try {
+      quota = await probeCall(user, '/youth/v2/ad/play_status', { is_gradient: '1' });
+      if (Number(quota.status) !== 1) {
+        const code = Number(quota.error_code || quota.errcode || 0);
+        return { ok: false, lines: ['登录已失效或被风控：接口返回 status=' + Number(quota.status) + '（业务码 ' + code + '），请重新配置 Cookie'] };
+      }
+      lines.push('登录态：有效');
+    } catch (error) {
+      return { ok: false, lines: ['登录态未能确认：' + text(error && error.message) + '，可能是网络或设备验证问题，请重试'] };
     }
-    if (loginState.state === 'unknown') {
-      return '酷狗概念直连（登录态待确认）';
-    }
-    return '酷狗概念直连' + (adState.hours > 0 ? '（今日广告额度 ' + adState.hours + ' 小时）' : '');
+    // 2) 今日广告额度
+    try {
+      const d = quota.data || {};
+      const remain = Number(d.remain) || 0, done = Number(d.done) || 0;
+      const hour = Number(d.get_vip_hour) || Number(d.next_vip_hour) || 0;
+      lines.push('今日广告额度：已领 ' + done + ' 次，剩余可领 ' + remain + ' 次，每次约 ' + hour + ' 小时');
+    } catch (_) {}
+    // 3) 累计免费听天数
+    try {
+      const r = await probeCall(user, '/concepts/v1/free_mode/secondfloor_info', {});
+      const d = r.data || {};
+      if (d.total_freemod_vip_days_received != null) {
+        lines.push('累计已领免费听：' + text(d.total_freemod_vip_days_received) + ' 天');
+      }
+      const daily = d.daily_vip || {};
+      if (daily.received_today != null) lines.push('今日签到免费听：' + (Number(daily.received_today) ? '已领' : '未领'));
+    } catch (_) {}
+    lines.push('结论：广告额度只决定能否完整播放，320k/FLAC 需要账号本身持有对应权益');
+    return { ok: true, lines };
   };
   // long: Cookie 只在配置界面保存，不写入脚本、日志或第三方服务器；匿名配置同样可以保存。
   on(EVENT_NAMES.showConfigView, () => ({
@@ -92,11 +146,28 @@
       { key: 'dfid', type: 'input', title: '【建议填】设备 dfid', value: settings.dfid,
         description: '必须与上面的 MID 配对。留空时仅在当前运行会话内复用；填 dfid 而 MID 留空会被拒绝保存。' +
           '若 Cookie 中已含 KUGOU_API_MID/dfid，这里可全部留空。' },
+      // long: 宿主只支持 input/password，无法放真按钮；用"输入触发词"当检测开关。
+      // result:false 时宿主不写配置、不关对话框，正好把结果当错误区文本展示。
+      { key: 'accountProbe', type: 'input', title: '账号检测（查看登录与额度状态）',
+        value: '', placeholder: '在上方填好 Cookie，然后在此输入 检测 并点保存',
+        description: '输入「检测」再点保存，会在下方显示当前账号的登录态、今日广告额度与累计已领天数。'
+          + '检测只读、不领取任何额度、不写入配置；看完清空本框再保存即可完成配置。' },
       { key: 'autoClaim', type: 'input', title: '【登录后生效】使用时自动补领额度（开启/关闭）', value: settings.autoClaim,
         description: '仅在已填 token+userid 时生效，匿名时不发任何领奖请求。' +
           '先领广告额度（一次约 24 小时），当日无可领或失败再回退按日历补天；两者独立记账，额度不足即停。' },
     ],
-    onSave(values) {
+    async onSave(values) {
+      // long: 检测优先于保存。命中触发词只探测、不落库，把结果作为 message 返回给对话框错误区。
+      if (PROBE_WORDS.includes(text(values.accountProbe).toLowerCase())) {
+        let text;
+        try {
+          const result = await probeAccount(values.cookie);
+          text = ['【账号检测】'].concat(result.lines)
+            .concat(result.ok ? ['', '当前为检测模式：本次不会写入配置。确认无误后清空上方「账号检测」框，再点保存即可保存配置。'] : [])
+            .join('\n');
+        } catch (error) { text = '【账号检测】失败：' + text(error && error.message); }
+        return { result: false, message: text.slice(0, 1000) };
+      }
       const toggle = text(values.autoClaim == null ? settings.autoClaim : values.autoClaim).toLowerCase();
       if (!['开启', '关闭', 'on', 'off', 'true', 'false', '1', '0'].includes(toggle)) {
         return { result: false, message: '自动补领请填写“开启”或“关闭”' };

@@ -26,15 +26,17 @@ const titleState = () => {
   if (!rights) return { kind: 'valid-unread' };
   return { kind: 'valid', minutes: minutesOf(rights.rightsRemainingTime) };
 };
-const titleOf = () => {
-  const state = titleState();
-  if (state.kind === 'anonymous') return '网易云 XEAPI 直连（未登录）';
-  if (state.kind === 'expired') return '网易云 XEAPI 直连（登录已失效，请重新配置）';
-  if (state.kind === 'unknown') return '网易云 XEAPI 直连（登录态待确认）';
-  if (state.kind === 'valid-unread') return '网易云 XEAPI 直连（已登录，权益未读取）';
-  if (!state.minutes) return '网易云 XEAPI 直连（免费听已用尽）';
-  const hours = Math.floor(state.minutes / 60), mins = state.minutes % 60;
-  return '网易云 XEAPI 直连（免费听剩余 ' + (hours ? hours + ' 小时 ' : '') + mins + ' 分钟）';
+// long: 标题固定为源名。配置编辑实例拿不到已存 Cookie，动态标题只会误导；
+// 登录态与余额改由「账号检测」字段显式触发，结果直接显示在对话框内。
+// long: 触发词同时接受中文与英文，方便不同输入法；英文也便于用 adb 复现验证。
+const PROBE_WORDS = ['检测', 'check', 'probe'];
+const titleOf = () => '网易云 XEAPI 直连';
+// long: 检测结果既有成功也有失败，统一拼成多行文本供对话框错误区滚动查看。
+const probeReport = async probeCookie => {
+  const result = await client.probeAccount(probeCookie);
+  return ['【账号检测】'].concat(result.lines)
+    .concat(result.ok ? ['', '当前为检测模式：本次不会写入配置。确认无误后清空上方「账号检测」框，再点保存即可保存配置。'] : [])
+    .join('\n');
 };
 // long: 配置页只回显最近一次真实查询/领取结果，不猜测、不缓存过期结论，播放失败时源内会再查一次。
 const rightsLine = () => {
@@ -69,6 +71,12 @@ host.on(host.EVENT_NAMES.showConfigView, async () => {
       { key: 'cookie', type: 'password', title: '【必填】网易云 MUSIC_U', value: cookie,
         description: '取址与自动领取都依赖它。留空的后果：只走匿名 EAPI，VIP 独占曲仅返回试听、' +
           '320k/FLAC 多数拿不到，且不会触发任何广告额度领取。' + rightsLine() },
+      // long: 宿主只支持 input/password 两种字段，无法放真按钮；用"输入触发词"当成检测开关。
+      // 返回 result:false 时宿主既不写配置也不关闭对话框，正好可以把结果当成错误区文本展示。
+      { key: 'accountProbe', type: 'input', title: '账号检测（查看登录与会员状态）',
+        value: '', placeholder: '在上方填好 MUSIC_U，然后在此输入 检测 并点保存',
+        description: '输入「检测」再点保存，会在下方显示当前账号的登录态、黑胶会员到期时间与免费听剩余时长。'
+          + '检测不会写入配置、也不会领取任何权益；看完清空本框再保存即可完成配置。' },
       { key: 'autoClaim', type: 'input', title: '【登录后生效】播放时自动补领免费听时长（开启/关闭）',
         value: settings.autoClaim ? '开启' : '关闭',
         description: '仅在已填 MUSIC_U 时生效，匿名不触发。遇到只返回试听的曲目时自动调广告领取接口补齐免费听时长后重试取址。' },
@@ -82,7 +90,15 @@ host.on(host.EVENT_NAMES.showConfigView, async () => {
     // long: 保存只做本地配置落地，不发网络请求（保持"导入与恢复不联网"的既有承诺）。
     // 真实状态由下一次 showConfigView 探测；对话框实例是 restoreConfiguration=false，
     // 因此标题在"刚保存后立刻重开"时可能仍显示上一次的结论，属宿主行为。
-    onSave(values) {
+    async onSave(values) {
+      // long: 检测优先于保存。命中触发词就只探测、不落库，把结果作为 message 返回；
+      // 宿主在 result=false 时会把 message 显示在对话框错误区，且不写配置、不关闭对话框。
+      if (PROBE_WORDS.includes(String(values.accountProbe == null ? '' : values.accountProbe).trim().toLowerCase())) {
+        let text;
+        try { text = await probeReport(values.cookie); }
+        catch (error) { text = '【账号检测】失败：' + String((error && error.message) || error); }
+        return { result: false, message: text.slice(0, 1000) };
+      }
       let settings;
       try {
         client.configure(values.cookie, {

@@ -1,7 +1,7 @@
 /*!
  * @name 音流·酷狗概念直连
- * @description 发布验证器：酷狗标准音质直连，仅验证已有播放权益
- * @version 0.3.0-verifier-playback
+ * @description 酷狗标准音质直连，使用时自动领广告额度与补领概念版 VIP
+ * @version 0.3.0
  * @author long
  * @license AGPL-3.0
  *
@@ -16,7 +16,7 @@
   const KEY_SALT = '185672dd44712f60bb1736df5a377e82';
   const QUALITY = { '128k': '128', '320k': '320', flac: 'flac' };
   const UA = 'Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi';
-  const settings = { cookie: '', mid: '', dfid: '' };
+  const settings = { cookie: '', mid: '', dfid: '', autoClaim: '开启' };
   const randomHex = size => Array.from(utils.crypto.randomBytes(size), byte => byte.toString(16).padStart(2, '0')).join('');
   const guidBytes = Array.from(utils.crypto.randomBytes(16));
   guidBytes[6] = (guidBytes[6] & 0x0f) | 0x40;
@@ -31,13 +31,17 @@
   // long: 同一宿主会话重载脚本仍复用设备登记；缓存键只存账号与 MID/GUID 的摘要，切换账号时不串用 dfid。
   const deviceCache = globalThis.__yinliu_kugou_device_cache__ || { identity: '', dfid: '' };
   globalThis.__yinliu_kugou_device_cache__ = deviceCache;
-  // long: 配置页区分未登录、登录失效及已有取址结果，避免仅凭Cookie存在推断登录有效。
+  // long: 配置页标题要能区分"未登录 / 登录失效 / 正常"，因此把登录探测结果和广告额度一起记账。
   // 失效判定用「cookie 里有 token+userid，但设备登记/取址返回需要验证」这个真实信号，不猜。
   const loginState = { state: 'unknown', code: 0, checkedAt: 0 };
   const markLogin = (state, code) => {
     if (loginState.state === state && (!code || loginState.code === code)) return;
     loginState.state = state; loginState.code = code || 0; loginState.checkedAt = Date.now();
   };
+  // long: 广告额度与日历补领分开记账：前者按"小时"累计并锁当天，后者按"日历缺口"补，互不干扰。
+  const adState = globalThis.__yinliu_kugou_ad_state__ || { day: '', hours: 0 };
+  globalThis.__yinliu_kugou_ad_state__ = adState;
+
   const parseCookie = value => {
     const result = Object.create(null);
     for (const part of value.split(';')) {
@@ -58,20 +62,74 @@
     };
   };
 
-  // long: 标题优先级：未登录 → 登录失效 → 待确认 → 正常。
-  // 只看本地状态，不发网络请求，配置页秒开；真实探测由播放取址更新这个状态。
-  const kugouTitle = () => {
+  // long: 标题固定为源名。音流配置对话框是 restoreConfiguration=false 的独立实例，
+  // 脚本在 showConfigView 时拿不到已存 Cookie，动态标题只会永远显示"未登录"而误导用户。
+  // 真实登录态与额度改由「账号检测」字段显式触发，结果直接显示在对话框内。
+  // long: 触发词同时接受中文与英文，方便不同输入法；英文也便于用 adb 复现验证。
+  const PROBE_WORDS = ['检测', 'check', 'probe'];
+  const kugouTitle = () => '酷狗概念直连';
+  // long: 探测专用请求：GET + 公共参数 + 签名，超时 4 秒，失败只抛固定文案。
+  const probeCall = (user, path, extra) => new Promise((resolve, reject) => {
+    const clienttime = String(Math.floor(Date.now() / 1000));
+    const params = { dfid: user.dfid, mid: user.mid, uuid: '-', appid: '3116', clientver: '11440',
+      clienttime, token: user.token, userid: user.userid, ...extra };
+    const timer = setTimeout(() => reject(new Error('检测请求超时')), 4000);
+    try {
+      request('https://gateway.kugou.com' + path + '?' + signedQuery(params), {
+        method: 'GET', timeout: 4000,
+        headers: { 'User-Agent': UA, Cookie: settings.cookie, dfid: user.dfid, mid: user.mid, clienttime,
+          'kg-rc': '1', 'kg-thash': '5d816a0', 'kg-rec': '1', 'kg-rf': 'B9EDA08A64250DEFFBCADDEE00F8F25F' },
+      }, (error, response, body) => {
+        clearTimeout(timer);
+        if (error || !response || response.statusCode !== 200) { reject(new Error('检测请求未完成')); return; }
+        if (Object.keys(response.headers || {}).some(k => k.toLowerCase() === 'ssa-code')) {
+          reject(new Error('酷狗要求设备或账号验证')); return;
+        }
+        try { resolve(JSON.parse(body == null ? response.body : body)); }
+        catch (_) { reject(new Error('检测响应不是 JSON')); }
+      });
+    } catch (_) { clearTimeout(timer); reject(new Error('检测请求无法发起')); }
+  });
+  // long: 独立的一次性探测：只读接口，不发领取请求，不消耗任何额度。
+  const probeAccount = async probeCookie => {
+    const lines = [];
+    if (probeCookie !== undefined && probeCookie !== null) settings.cookie = text(probeCookie);
     const user = account();
     if (!user.token || user.userid === '0') {
-      return '酷狗概念直连（未登录）';
+      return { ok: false, lines: ['未配置 token + userid，当前为匿名模式：酷狗多数 VIP 曲取不到地址'] };
     }
-    if (loginState.state === 'expired') {
-      return '酷狗概念直连（登录已失效，请重新配置）';
+    lines.push('账号：userid ' + user.userid + '，MID ' + (user.mid || '未设置') + '，dfid ' + (user.dfid === '-' ? '未登记' : '已设置'));
+    // 1) 用只读的广告额度接口判断登录态是否有效
+    let quota = null;
+    try {
+      quota = await probeCall(user, '/youth/v2/ad/play_status', { is_gradient: '1' });
+      if (Number(quota.status) !== 1) {
+        const code = Number(quota.error_code || quota.errcode || 0);
+        return { ok: false, lines: ['登录已失效或被风控：接口返回 status=' + Number(quota.status) + '（业务码 ' + code + '），请重新配置 Cookie'] };
+      }
+      lines.push('登录态：有效');
+    } catch (error) {
+      return { ok: false, lines: ['登录态未能确认：' + text(error && error.message) + '，可能是网络或设备验证问题，请重试'] };
     }
-    if (loginState.state === 'unknown') {
-      return '酷狗概念直连（登录态待确认）';
-    }
-    return '酷狗概念直连（登录态已验证）';
+    // 2) 今日广告额度
+    try {
+      const d = quota.data || {};
+      const remain = Number(d.remain) || 0, done = Number(d.done) || 0;
+      const hour = Number(d.get_vip_hour) || Number(d.next_vip_hour) || 0;
+      lines.push('今日广告额度：已领 ' + done + ' 次，剩余可领 ' + remain + ' 次，每次约 ' + hour + ' 小时');
+    } catch (_) {}
+    // 3) 累计免费听天数
+    try {
+      const r = await probeCall(user, '/concepts/v1/free_mode/secondfloor_info', {});
+      const d = r.data || {};
+      if (d.total_freemod_vip_days_received != null) {
+        lines.push('累计已领免费听：' + text(d.total_freemod_vip_days_received) + ' 天');
+      }
+      const daily = d.daily_vip || {};
+      if (daily.received_today != null) lines.push('今日签到免费听：' + (Number(daily.received_today) ? '已领' : '未领'));
+    } catch (_) {}
+    lines.push('结论：广告额度只决定能否完整播放，320k/FLAC 需要账号本身持有对应权益');
+    return { ok: true, lines };
   };
   // long: Cookie 只在配置界面保存，不写入脚本、日志或第三方服务器；匿名配置同样可以保存。
   on(EVENT_NAMES.showConfigView, () => ({
@@ -88,10 +146,34 @@
       { key: 'dfid', type: 'input', title: '【建议填】设备 dfid', value: settings.dfid,
         description: '必须与上面的 MID 配对。留空时仅在当前运行会话内复用；填 dfid 而 MID 留空会被拒绝保存。' +
           '若 Cookie 中已含 KUGOU_API_MID/dfid，这里可全部留空。' },
-
+      // long: 宿主只支持 input/password，无法放真按钮；用"输入触发词"当检测开关。
+      // result:false 时宿主不写配置、不关对话框，正好把结果当错误区文本展示。
+      { key: 'accountProbe', type: 'input', title: '账号检测（查看登录与额度状态）',
+        value: '', placeholder: '在上方填好 Cookie，然后在此输入 检测 并点保存',
+        description: '输入「检测」再点保存，会在下方显示当前账号的登录态、今日广告额度与累计已领天数。'
+          + '检测只读、不领取任何额度、不写入配置；看完清空本框再保存即可完成配置。' },
+      { key: 'autoClaim', type: 'input', title: '【登录后生效】使用时自动补领额度（开启/关闭）', value: settings.autoClaim,
+        description: '仅在已填 token+userid 时生效，匿名时不发任何领奖请求。' +
+          '先领广告额度（一次约 24 小时），当日无可领或失败再回退按日历补天；两者独立记账，额度不足即停。' },
     ],
-    onSave(values) {
-      const next = { cookie: text(values.cookie), mid: text(values.mid), dfid: text(values.dfid) };
+    async onSave(values) {
+      // long: 检测优先于保存。命中触发词只探测、不落库，把结果作为 message 返回给对话框错误区。
+      if (PROBE_WORDS.includes(text(values.accountProbe).toLowerCase())) {
+        let text;
+        try {
+          const result = await probeAccount(values.cookie);
+          text = ['【账号检测】'].concat(result.lines)
+            .concat(result.ok ? ['', '当前为检测模式：本次不会写入配置。确认无误后清空上方「账号检测」框，再点保存即可保存配置。'] : [])
+            .join('\n');
+        } catch (error) { text = '【账号检测】失败：' + text(error && error.message); }
+        return { result: false, message: text.slice(0, 1000) };
+      }
+      const toggle = text(values.autoClaim == null ? settings.autoClaim : values.autoClaim).toLowerCase();
+      if (!['开启', '关闭', 'on', 'off', 'true', 'false', '1', '0'].includes(toggle)) {
+        return { result: false, message: '自动补领请填写“开启”或“关闭”' };
+      }
+      const next = { cookie: text(values.cookie), mid: text(values.mid), dfid: text(values.dfid),
+        autoClaim: ['开启', 'on', 'true', '1'].includes(toggle) ? '开启' : '关闭' };
       if (/[\r\n]/.test(next.cookie) || next.cookie.length > 4096) {
         return { result: false, message: 'Cookie 必须是单行，长度不超过 4096 字符' };
       }
@@ -123,7 +205,7 @@
       // long: 保存结果直接说明当前登录态，用户不用再猜"填了 Cookie 到底生效没有"。
       const logged = text(parsed.token) && text(parsed.userid) && text(parsed.userid) !== '0';
       return { result: true, message: logged
-        ? '已保存：已登录，播放时验证已有账号权益'
+        ? '已保存：已登录，播放时才会真实取址并累计今日广告额度'
         : '已保存：当前为匿名模式，酷狗多数 VIP 曲取不到地址，也不会领任何额度' };
     },
   }));
@@ -136,7 +218,21 @@
     return queryString({ ...params, signature: utils.crypto.md5(SIGN_SALT + sorted + body + SIGN_SALT) });
   };
 
+  // long: 补领发生在取址成功之后、返回 URL 之前，预算直接叠加到播放起点等待；保持 3 秒与 README 一致。
+  const VIP_TARGET_DAYS = 7, VIP_MAX_CLAIMS = 3, VIP_BUDGET_MS = 3000;
+  const DAY_MS = 86400000, CHINA_OFFSET_MS = 8 * 3600000;
+  // long: 单次 HTTP 的统一上限；调用方可能只剩几十毫秒，必须按剩余预算收口，不能写死 2500 后拖过截止时间。
   const ROUTE_TIMEOUT_MS = 2500;
+  // long: 补领只在终态锁到当天结束；网络抖动这类非终态 10 分钟后允许再试，否则一次失败会浪费一整天额度检查。
+  const VIP_RETRY_DELAY_MS = 10 * 60 * 1000;
+  const VIP_TERMINAL_OUTCOMES = ['covered', 'quota-exhausted', 'already-received', 'unconfirmed', 'supplemented', 'ad-awarded'];
+  // long: QuickJS 不保证提供 Intl；用 UTC 日期加八小时确定中国活动日期，避免手机时区导致错领。
+  const chinaDay = now => new Date(now + CHINA_OFFSET_MS).toISOString().slice(0, 10);
+  const dayTime = value => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(text(value))) return NaN;
+    const stamp = Date.parse(value + 'T00:00:00Z');
+    return Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0, 10) === value ? stamp : NaN;
+  };
   // long: 音流目前传纯秒字符串，但 LX 生态还存在 "4:29" 与毫秒两种写法。
   // 任何格式都不能让 Number() 变 NaN 而静默放行试听，因此统一解析成正秒；无法识别时返回 0 表示时长未知。
   const intervalSeconds = value => {
@@ -149,6 +245,153 @@
     if (!Number.isFinite(numeric) || numeric <= 0) return 0;
     // long: 与上游把超万位当毫秒的惯例一致；代价是极少见的两小时以上音频会被低估，退化方向只会更严格而非更宽松。
     return numeric > 10000 ? numeric / 1000 : numeric;
+  };
+  const vipIdentity = () => { const user = account(); return utils.crypto.md5(user.userid + '|' + user.token); };
+
+  const supplementVip = async playbackDeadline => {
+    const user = account();
+    if (settings.autoClaim !== '开启' || !user.token || user.userid === '0') return;
+    const now = Date.now(), today = chinaDay(now), identity = vipIdentity();
+    let state = globalThis.__yinliu_kugou_vip_state__;
+    if (!state || state.identity !== identity || state.day !== today) {
+      state = { identity, day: today, nextCheckAt: 0, outcome: 'unchecked', confirmedDays: 0, attempted: [] };
+      globalThis.__yinliu_kugou_vip_state__ = state;
+    }
+    if (now < state.nextCheckAt) return;
+    // long: 请求被切歌取消时回调可能被宿主丢弃；先占位避免下一首并发或重载后重复发出不确定的领取。
+    // 占位只到本次运行结束：成功为终态才锁当天，失败允许稍后重试，否则一次网络抖动就浪费当天额度。
+    state.nextCheckAt = dayTime(today) + DAY_MS - CHINA_OFFSET_MS;
+    state.outcome = 'checking';
+    const deadline = Math.min(now + VIP_BUDGET_MS, playbackDeadline - 500);
+    const cookie = settings.cookie;
+    const current = () => settings.autoClaim === '开启' && vipIdentity() === identity && chinaDay(Date.now()) === today;
+    // long: 第三参数是请求 body：省略表示 GET，给字符串（包含空串）表示 POST 且签名覆盖 body。
+    // play_report 需要 JSON body，原实现只支持空 body 的 POST，无法复用。
+    const call = (path, extra = {}, body) => new Promise((resolve, reject) => {
+      const post = body !== undefined;
+      const remaining = deadline - Date.now();
+      if (!current() || remaining < 100) {
+        // long: 打标记让 catch 能区分"预算用完"与"接口异常"，前者不该按 deferred 再等 10 分钟。
+        const expired = new Error('补领时间预算结束或账号已改变');
+        expired.budgetEnded = true;
+        reject(expired); return;
+      }
+      const timeout = Math.min(1000, remaining);
+      const params = { dfid: user.dfid, mid: user.mid, uuid: '-', appid: '3116', clientver: '11440',
+        clienttime: String(Math.floor(Date.now() / 1000)), token: user.token, userid: user.userid, ...extra };
+      let settled = false, cancel;
+      const finish = (error, result) => {
+        if (settled) return;
+        settled = true; clearTimeout(timer);
+        error ? reject(error) : resolve(result);
+      };
+      // long: 宿主网络最小超时可能大于剩余预算；脚本自带截止计时并取消请求，保证补领不会拖住取址。
+      const timer = setTimeout(() => {
+        finish(new Error('补领请求超时'));
+        if (typeof cancel === 'function') { try { cancel(); } catch (_) {} }
+      }, timeout);
+      try {
+        cancel = request('https://gateway.kugou.com' + path + '?' + signedQuery(params, post ? body : ''), {
+          method: post ? 'POST' : 'GET', timeout, ...(post ? { body } : {}),
+          headers: { 'User-Agent': UA, Cookie: cookie, dfid: user.dfid, mid: user.mid, clienttime: params.clienttime,
+            'kg-rc': '1', 'kg-thash': '5d816a0', 'kg-rec': '1', 'kg-rf': 'B9EDA08A64250DEFFBCADDEE00F8F25F',
+            ...(post ? { 'Content-Type': 'application/json' } : {}) },
+        }, (error, response, body) => {
+          if (settled) return;
+          if (error || !response || response.statusCode !== 200 || !current() ||
+              Object.keys(response.headers || {}).some(key => key.toLowerCase() === 'ssa-code')) {
+            finish(new Error('补领请求未完成或需要验证')); return;
+          }
+          let result = body == null ? response.body : body;
+          try { if (typeof result === 'string') result = JSON.parse(result); }
+          catch (_) { finish(new Error('补领响应不是 JSON')); return; }
+          if (!result || typeof result !== 'object' || Array.isArray(result)) { finish(new Error('补领响应结构无效')); return; }
+          finish(null, result);
+        });
+      } catch (_) { finish(new Error('补领网络桥未完成')); }
+    });
+    const businessOk = result => Number(result.status) === 1 && Number(result.error_code || result.errcode || 0) === 0;
+    const calendar = async () => {
+      const result = await call('/youth/v1/activity/get_month_vip_record', { latest_limit: 100 });
+      if (!businessOk(result) || !Array.isArray(result.data && result.data.list)) throw new Error('领取日历未确认');
+      return result.data;
+    };
+    const received = (record, day) => record.list.some(item => item && item.day === day && Number(item.receive_vip) === 1);
+    // long: 广告额度（看广告领 24 小时）比按天补领更划算，先走它；失败或额度用尽再退回落日历补领。
+    // 只读 status → 当日 remain>0 才上报，remain=0 直接跳过，不空转也不打扰服务端。
+    const adAward = async () => {
+      // long: 状态接口本身可能不存在（旧账号/风控）；任何异常都当作"没有广告额度"，不影响日历补领。
+      let status;
+      try { status = await call('/youth/v2/ad/play_status', { is_gradient: '1' }); }
+      catch (_) { return { skipped: 'unavailable' }; }
+      if (!businessOk(status)) return { skipped: 'unavailable' };
+      const data = status.data || {};
+      const remain = Number(data.remain);
+      if (!Number.isFinite(remain) || remain < 0) return { skipped: 'unavailable' };
+      if (remain === 0) return { skipped: 'no-remain' };
+      const hour = Number(data.get_vip_hour) || Number(data.next_vip_hour) || 0;
+      const stamp = Date.now();
+      const before = adState.day === today ? adState.hours : 0;
+      // long: 上报失败同样静默降级；ad_id 留空对应"落地页直达广告"形态，实测服务端按 remain 记账。
+      let report;
+      try {
+        report = await call('/youth/v2/ad/play_report', { is_gradient: '1' },
+          JSON.stringify({ ad_id: '', play_start: stamp - 16000, play_end: stamp, has_download: 0 }));
+      } catch (_) { return { skipped: 'unavailable' }; }
+      const code = Number(report.error_code || report.errcode || 0);
+      if (!businessOk(report)) { return { skipped: code === 30002 ? 'daily-limit' : 'rejected' }; }
+      const awarded = Number((report.data || {}).award_vip_hour) || hour;
+      if (adState) { adState.day = today; adState.hours = before + awarded; }
+      return { awarded, hours: before + awarded };
+    };
+    try {
+      // long: 广告额度每轮只领一次：24 小时足够覆盖当天，连领会挤占预算并可能触发风控。
+      // 广告链路自己吞掉异常：它失败只意味着"这次没领到"，不能连累后面的日历补领。
+      let ad = null;
+      try { ad = await adAward(); } catch (_) { ad = null; }
+      if (ad && ad.awarded) { state.outcome = 'ad-awarded'; state.adHours = ad.hours; return; }
+      if (deadline - Date.now() < 100) { state.outcome = 'budget-ended'; return; }
+      let record = await calendar();
+      const candidates = Array.from({ length: VIP_TARGET_DAYS }, (_, offset) => new Date(dayTime(today) + offset * DAY_MS).toISOString().slice(0, 10));
+      for (let count = 0; count < VIP_MAX_CLAIMS; count++) {
+        const missing = candidates.filter(day => !received(record, day));
+        if (!missing.length) { state.outcome = 'covered'; return; }
+        const future = record.future_duration;
+        if (!future || typeof future !== 'object') throw new Error('未来可领取状态未确认');
+        const allowance = Number(future.download_duration);
+        if (future.download_duration == null || !Number.isFinite(allowance) || allowance < 0) throw new Error('未来可领取额度未确认');
+        if (allowance === 0) { state.outcome = 'quota-exhausted'; return; }
+        // long: 优先服务端给出的下一日，但只补未来一周的空缺；不会照搬历史试验向远期不断追加。
+        const suggested = text(future.download_receive_day);
+        if (suggested && !Number.isFinite(dayTime(suggested))) throw new Error('服务端领取日期无效');
+        const day = missing.includes(suggested) ? suggested : missing[0];
+        const existing = record.list.filter(item => item && item.day === day);
+        if (existing.some(item => item.receive_vip == null || Number(item.receive_vip) !== 0)) throw new Error('目标日期状态未确认');
+        if (state.attempted.includes(day)) { state.outcome = 'unconfirmed'; return; }
+        if (!current() || deadline - Date.now() < 600) { state.outcome = 'budget-ended'; return; }
+        state.attempted.push(day);
+        const result = await call('/youth/v1/recharge/receive_vip_listen_song', { source_id: 90139, receive_day: day }, '');
+        const code = Number(result.error_code || result.errcode || 0);
+        if (code === 304000) { state.outcome = 'quota-exhausted'; return; }
+        if (!businessOk(result)) { state.outcome = code === 131001 ? 'already-received' : 'rejected'; return; }
+        // long: HTTP/业务成功仍不代表到账；确认日历新记录后才累计成功天数，并决定是否补下一日。
+        record = await calendar();
+        if (!received(record, day)) { state.outcome = 'unconfirmed'; return; }
+        state.confirmedDays++;
+      }
+      state.outcome = 'supplemented';
+    } catch (error) {
+      // long: 原始响应可能含账号字段，失败只留固定状态；奖励失败与音乐取址结果相互独立。
+      state.outcome = error && error.budgetEnded ? 'budget-ended' : 'deferred';
+      // long: 只留第一阶段名与固定文案片段，不含响应正文、token 或签名 URL，便于本机排查又不泄露账号。
+      state.reason = text(error && error.message).slice(0, 80);
+    } finally {
+      // long: 非终态（deferred/budget-ended/rejected）只等 10 分钟就允许再试，终态才把当天锁死；
+      // 这一步在 try/catch 的每种返回路径上都会执行，避免早退让 nextCheckAt 一直是当天末尾。
+      if (!VIP_TERMINAL_OUTCOMES.includes(state.outcome)) {
+        state.nextCheckAt = Date.now() + VIP_RETRY_DELAY_MS;
+      }
+    }
   };
 
   // long: LX 没有 AES 解密 helper；这里仅为设备登记响应提供 AES-128-CBC，保持单文件且无需升级 App。
@@ -449,6 +692,10 @@
       try { await registerDevice(2000); }
       catch (error) { registrationIssue = error.message; }
     }
+    const supplement = async () => {
+      if (deadline - Date.now() < ROUTE_TIMEOUT_MS) return;
+      try { await supplementVip(deadline); } catch (_) { /* long: 配置或时钟异常也不能把奖励故障扩散为音乐故障。 */ }
+    };
     const routes = [];
     for (const hash of hashes) {
       routes.push(conceptRequest(hash, musicInfo, quality));
@@ -477,6 +724,8 @@
         // long: 取址成功即证明登录态有效，更新标题状态。
         if (account().token && account().userid !== '0') markLogin('valid');
         const url = playableUrl(result, quality, musicInfo);
+        // long: 先确保歌曲取址成功，再使用剩余预算补领；返回前完成以适配宿主 owner 清理，不能挤掉播放回退。
+        await supplement();
         return url;
       } catch (error) {
         failures.push(error.message);
@@ -496,7 +745,7 @@
                 Object.assign(musicInfo, recovered);
                 const preferred = quality === '320' ? recovered.hq_hash : quality === 'flac' ? recovered.sq_hash : '';
                 const retryHash = /^[a-f0-9]{32}$/i.test(preferred) ? preferred.toLowerCase() : originalHash;
-                // long: 先重试完整资源参数，仍失败才回到原有路由；重试继续受同一个播放截止时间约束。
+                // long: 先重试完整资源参数，仍失败才回到原有路由；补领继续受同一个播放截止时间约束。
                 routes.splice(routeIndex + 1, 0, conceptRequest(retryHash, musicInfo, quality), conceptRequest(retryHash, musicInfo, quality, true));
               }
             }
@@ -514,6 +763,20 @@
             return playableUrl(await readJson(retry.url, retry.headers, Math.min(ROUTE_TIMEOUT_MS, retryLeft)), quality, musicInfo);
           } catch (registrationError) { failures.push(registrationError.message); }
         }
+      }
+    }
+    // long: 权益刚过期可能导致所有取址失败；余量充足时补领并重试一次，只把已经核验的新增权益用于本轮恢复。
+    const previouslyConfirmed = globalThis.__yinliu_kugou_vip_state__?.confirmedDays || 0;
+    await supplement();
+    const state = globalThis.__yinliu_kugou_vip_state__;
+    if (state && state.identity === vipIdentity() && state.confirmedDays > previouslyConfirmed) {
+      const left = deadline - Date.now();
+      // long: 阈值与单次请求上限对齐：剩 600ms 却按 2500ms 发请求同样会拖过截止时间。
+      if (left >= ROUTE_TIMEOUT_MS) {
+        try {
+          const route = conceptRequest(hashes[0], musicInfo, quality);
+          return playableUrl(await readJson(route.url, route.headers, Math.min(ROUTE_TIMEOUT_MS, left)), quality, musicInfo);
+        } catch (error) { failures.push(error.message); }
       }
     }
     const advice = settings.cookie ? '请检查概念版登录态、设备验证及账号权益' : '可尝试标准音质或在本源配置中填写本人概念版登录态';

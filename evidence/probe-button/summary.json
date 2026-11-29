@@ -1,0 +1,35 @@
+{
+  "timestamp": "2026-11-29T11:20:00+08:00",
+  "device": "POCO F2 Pro 31936bb6",
+  "title_fix": {
+    "before": "网易云 XEAPI 直连（未登录）—— 配置对话框实例拿不到已存 Cookie，恒定显示",
+    "after": "网易云 XEAPI 直连 / 酷狗概念直连 —— 标题固定为源名"
+  },
+  "probe_field": {
+    "netease_key": "accountProbe",
+    "kugou_key": "accountProbe",
+    "trigger_words": ["检测", "check", "probe"],
+    "mechanism": "onSave 命中触发词时返回 result:false，宿主既不写配置也不关对话框，message 显示在错误区"
+  },
+  "real_device_repro": {
+    "input": "Cookie 被截断为 712 字符（原 842）+ 检测框填 check",
+    "result": "【账号检测】\\n登录已失效：账号接口未返回 userId，请重新配置 MUSIC_U",
+    "proves": ["触发词命中", "result:false 的 message 会显示", "失效检测准确", "对话框保持打开且未写配置"]
+  },
+  "node_isomorphic": {
+    "netease_success": [
+      "账号：-路还长（UID 122691375）",
+      "会员：已过期（2026-10-14 23:59 到期，等级 V4 为历史值）",
+      "免费听：剩余 4 小时 27 分钟（到期 2026-11-29 15:32）",
+      "实测《National Anthem》请求无损 → 实际 128k（128kbps，231 秒，完整曲）",
+      "结论：免费听额度只决定能否播放完整曲，不提升码率；高码率需要有效黑胶会员"
+    ],
+    "kugou_success": [
+      "账号：userid 2195707501，MID 184363284919107154176991349430319423939，dfid 已设置",
+      "登录态：有效",
+      "今日广告额度：已领 1 次，剩余可领 0 次，每次约 24 小时",
+      "累计已领免费听：184 天",
+      "今日签到免费听：已领"
+    ]
+  }
+}
