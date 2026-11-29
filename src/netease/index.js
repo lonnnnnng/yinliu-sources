@@ -118,6 +118,14 @@ host.on(host.EVENT_NAMES.showConfigView, async () => {
   };
 });
 host.on(host.EVENT_NAMES.request, async payload => {
+  // long: 显式领取动作仅供外部验证工具调用；音流的 request 事件固定是 musicUrl，
+  // 因此手动领取与自动补领完全解耦，不会改变播放路径的任何行为。
+  if (payload.source === 'wy' && payload.action === 'claimRights') {
+    const result = await client.manualClaim();
+    if (!result.ok) throw new Error(result.message || '领取失败');
+    return result.message + '；当前免费听剩余约 ' +
+      Math.floor(((await client.manualRights()) || {}).rightsRemainingTime / 60000 || 0) + ' 分钟';
+  }
   if (payload.source !== 'wy' || payload.action !== 'musicUrl') throw new Error('仅处理音流网易云歌曲');
   const info = payload.info || {}, music = info.musicInfo || {};
   if (!['128k', '320k', 'flac'].includes(info.type)) throw new Error('此版本支持 128k / 320k / flac，收到：' + info.type);

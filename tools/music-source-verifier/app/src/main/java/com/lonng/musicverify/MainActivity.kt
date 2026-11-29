@@ -31,6 +31,10 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.result.contract.ActivityResultContracts
+import java.security.MessageDigest
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.lifecycle.lifecycleScope
@@ -89,6 +93,13 @@ class MainActivity : ComponentActivity() {
     private lateinit var loginPageStatus: TextView
     private lateinit var loginDomain: TextView
     private lateinit var qrImage: ImageView
+    // long: 源不再内置，改为从 URL 或本地文件加载；同时保留"从仓库取最新"的一键入口。
+    private lateinit var sourceUrlField: EditText
+    private lateinit var sourceStatus: TextView
+    private lateinit var claimButton: Button
+    private var loadedSourceText: String? = null
+    private var loadedSourceLabel: String = ""
+    private var loadedSourceSha: String = ""
     private val actionButtons = mutableListOf<Button>()
     private var busy = false
     private var loginJob: Job? = null
@@ -188,6 +199,18 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // long: 源入口放在平台之上，因为"用哪份 JS"比"测哪个平台"更靠前；
+        // 不再内置任何脚本，加载成功后显示来源与 SHA-256，避免黑盒。
+        content.addView(label("解析源（URL 或本地文件，不内置）"))
+        val sourceActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        sourceActions.addView(button("URL 加载") { loadSourceFromUrl() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        sourceActions.addView(button("文件加载") { pickSourceFile() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) })
+        content.addView(sourceActions, matchWrap().apply { topMargin = dp(4) })
+        content.addView(button("获取仓库最新源") { loadLatestFromRepo() }, matchWrap().apply { topMargin = dp(4) })
+        sourceUrlField = field(content, "源 URL（也可填仓库 raw 链接）", "留空时用默认仓库地址")
+        sourceStatus = label("尚未加载解析源；请先加载 URL、文件或仓库最新源。")
+        content.addView(sourceStatus)
+
         val authActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         authActions.addView(button("登录并读取 Cookie") { openLogin() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         authActions.addView(button("重读本地登录态") { readCookies() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) })
@@ -207,8 +230,8 @@ class MainActivity : ComponentActivity() {
         content.addView(copyActions, matchWrap())
         content.addView(label("选择非匿名登录态后复制，粘贴到音流对应源的 Cookie 输入框。"))
         cookieSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { updateCopyButtons() }
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { updateCopyButtons() }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { updateCopyButtons(); updateClaimButton() }
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { updateCopyButtons(); updateClaimButton() }
         }
         updateCopyButtons()
 
@@ -241,6 +264,9 @@ class MainActivity : ComponentActivity() {
             topMargin = dp(10)
             bottomMargin = dp(8)
         })
+        claimButton = button("领取额度（手动）") { claimRightsManually() }
+        content.addView(claimButton, matchWrap().apply { topMargin = dp(4) })
+        content.addView(label("手动领取一次：与播放时的自动补领互相独立，不会改变播放路径行为。"))
         resolvedUrlView = label("尚未解析 URL")
         content.addView(resolvedUrlView)
         content.addView(button("查看/复制本次完整 URL") { showResolvedUrl() }, matchWrap())
@@ -417,6 +443,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshProviderControls() {
+        runCatching { updateClaimButton() }
         val provider = currentProvider
         progressWatcher?.let(mainHandler::removeCallbacks)
         progressWatcher = null
@@ -449,6 +476,12 @@ class MainActivity : ComponentActivity() {
         val available = selectedCandidates.count { it.value.isNotBlank() }
         loginStatus.text = if (available > 0) "内存中有 $available 种 Cookie 候选；不会显示或写入日志。" else "未读取登录态；可先测试匿名解析。"
         updateCopyButtons()
+    }
+
+    // long: 匿名态没有可领的账号凭据，直接置灰避免误点。
+    private fun updateClaimButton() {
+        val selected = selectedCandidates.getOrNull(cookieSpinner.selectedItemPosition)?.value.orEmpty()
+        claimButton.isEnabled = !busy && selected.isNotBlank()
     }
 
     private fun updateCopyButtons() {
@@ -666,11 +699,155 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // ---- 解析源加载（URL / 文件 / 仓库最新）----
+    private val repoBase = "https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/"
+    private val defaultRepoFiles = mapOf("wy" to "netease.js", "kg" to "kugou-concept.js",
+        "kw" to "kuwo.js", "tx" to "qqmusic.js", "mg" to "migu.js")
+
+    private val pickSourceFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) { contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }
+                    ?: error("无法读取所选文件")
+                val name = queryDisplayName(uri) ?: "本地文件"
+                loadSourceText(text, "文件：$name")
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                sourceStatus.text = "文件加载失败：${safeMessage(error.message)}"
+            }
+        }
+    }
+
+    private fun pickSourceFile() {
+        try { pickSourceFile.launch("application/javascript") }
+        catch (_: Throwable) { pickSourceFile.launch("*/*") }
+    }
+
+    private fun loadSourceFromUrl() {
+        val input = sourceUrlField.text.toString().trim()
+        val url = input.ifBlank { repoBase + (defaultRepoFiles[currentProvider.sourceId] ?: "netease.js") }
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            sourceStatus.text = "URL 必须是 http/https"
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                sourceStatus.text = "正在下载…"
+                val text = withContext(Dispatchers.IO) { downloadSource(url) }
+                loadSourceText(text, "URL：${url.take(96)}")
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                sourceStatus.text = "URL 加载失败：${safeMessage(error.message)}"
+            }
+        }
+    }
+
+    // long: 一键取仓库最新源：直接拼接当前平台的 raw 地址，避免手输。
+    private fun loadLatestFromRepo() {
+        val file = defaultRepoFiles[currentProvider.sourceId]
+        if (file == null) { sourceStatus.text = "当前平台没有对应的仓库源"; return }
+        val url = repoBase + file
+        sourceUrlField.setText(url)
+        lifecycleScope.launch {
+            try {
+                sourceStatus.text = "正在获取仓库最新源…"
+                val text = withContext(Dispatchers.IO) { downloadSource(url) }
+                loadSourceText(text, "仓库：$file")
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                sourceStatus.text = "获取仓库源失败：${safeMessage(error.message)}"
+            }
+        }
+    }
+
+    private fun downloadSource(url: String): String {
+        val request = okhttp3.Request.Builder().url(url).get().build()
+        val client = okhttp3.OkHttpClient.Builder()
+            .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+        client.newCall(request).execute().use { response ->
+            check(response.isSuccessful) { "HTTP ${response.code}" }
+            val body = response.body?.string().orEmpty()
+            check(body.isNotBlank()) { "下载内容为空" }
+            check(body.length <= 4 * 1024 * 1024) { "脚本超过 4MB 上限" }
+            return body
+        }
+    }
+
+    private fun loadSourceText(text: String, label: String) {
+        lifecycleScope.launch {
+            try {
+                loadedSourceText = text
+                loadedSourceLabel = label
+                loadedSourceSha = sha256(text)
+                sourceStatus.text = "已加载 $label\nSHA-256 ${loadedSourceSha.take(16)}…  长度 ${text.length} 字节"
+                appendTrace("解析源已加载：$label（SHA-256 ${loadedSourceSha.take(16)}）")
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                sourceStatus.text = "加载失败：${safeMessage(error.message)}"
+            }
+        }
+    }
+
+    private fun sha256(text: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? = runCatching {
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+        }
+    }.getOrNull()
+
+    // long: 手动领取一次，走源的 claimRights action；音流从不发这个 action，因此与自动补领完全解耦。
+    private fun claimRightsManually() {
+        if (busy) return
+        val provider = currentProvider
+        val selectedCookie = selectedCandidates.getOrNull(cookieSpinner.selectedItemPosition)?.value.orEmpty()
+        if (selectedCookie.isBlank()) { sourceStatus.text = "请先选择非匿名登录态再领取"; return }
+        lifecycleScope.launch {
+            try {
+                setBusy(true)
+                appendTrace("手动领取开始 · ${provider.title}")
+                ensureSourceLoaded(provider)
+                configureScript(provider, selectedCookie)
+                // long: claimRights 不需要曲目信息，传最小合法 info 即可。
+                val payload = JSONObject().put("source", provider.sourceId).put("action", "claimRights")
+                    .put("info", JSONObject().put("type", "128k").put("musicInfo", JSONObject()))
+                val requestId = requestSequence.getAndIncrement().toLong()
+                val waiter = CompletableDeferred<JSONObject>()
+                requestWaiters[requestId] = waiter
+                runnerWebView.evaluateJavascript("window.__lx_invoke_request__($requestId,${JSONObject.quote(payload.toString())});", null)
+                val result = withTimeout(30_000) { waiter.await() }
+                requestWaiters.remove(requestId)
+                val message = if (result.optBoolean("ok")) result.optString("url") else result.optString("error", "领取失败")
+                appendTrace("领取结果：${safeMessage(message)}")
+                Toast.makeText(this@MainActivity, safeMessage(message), Toast.LENGTH_LONG).show()
+            } catch (error: Throwable) {
+                if (error is CancellationException && error !is kotlinx.coroutines.TimeoutCancellationException) throw error
+                appendTrace("手动领取失败：${safeMessage(error.message)}")
+                Toast.makeText(this@MainActivity, safeMessage(error.message), Toast.LENGTH_LONG).show()
+            } finally { setBusy(false) }
+        }
+    }
+
+    // long: 播放与领取都先确保用户已加载源；未加载时明确报错，不回退到任何内置脚本。
+    private suspend fun ensureSourceLoaded(provider: Provider) {
+        if (loadedSourceText.isNullOrBlank()) error("尚未加载解析源；请先点「URL 加载」「文件加载」或「获取仓库最新源」")
+    }
+
     private suspend fun loadScript(provider: Provider): JSONObject {
+        ensureSourceLoaded(provider)
         initWaiter = CompletableDeferred()
         runnerWebView.evaluateJavascript("window.__lx_reset__();", null)
-        val scriptFile = JSONObject.quote(provider.scriptFile)
-        runnerWebView.evaluateJavascript("window.__lx_load_script__($scriptFile);", null)
+        // long: 把已加载的脚本文本注入 runner 执行；label 只用于 sourceURL 与诊断，不含凭据。
+        val text = JSONObject.quote(loadedSourceText!!)
+        val label = JSONObject.quote(loadedSourceLabel)
+        runnerWebView.evaluateJavascript("window.__lx_load_source__($text,$label);", null)
         return withTimeout(15_000) { initWaiter!!.await() }.also { initWaiter = null }
     }
 
@@ -805,6 +982,7 @@ class MainActivity : ComponentActivity() {
             cookieSpinner.isEnabled = !busy
             actionButtons.forEach { it.isEnabled = !busy }
             updateCopyButtons()
+            updateClaimButton()
         }
     }
 

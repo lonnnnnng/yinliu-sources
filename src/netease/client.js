@@ -370,6 +370,20 @@ export function createNeteaseClient(lx) {
         requested, actualBitrate: bitrate, timeMs: Number(item.time), bitrate, preview: false } };
     },
     claimFreeListen: () => claimFreeListen(context()),
+    // long: 供验证器手动触发的显式领取；忽略冷却与次数配置，一次只领一次。
+    // 音流的 request 事件只发 musicUrl，永远不会走到这里，因此不影响自动领取逻辑。
+    manualClaim: async () => {
+      const ctx = context();
+      if (!ctx.parsed.MUSIC_U) return { ok: false, message: '未配置 MUSIC_U，无法领取' };
+      const outcome = await claimOnce(ctx);
+      if (!outcome.flag) return { ok: false, message: outcome.message || '广告权益未发放' };
+      return { ok: true, minutes: outcome.minutes, upper: outcome.upper === true,
+        message: '已领取 ' + outcome.minutes + ' 分钟' + (outcome.upper ? '（已达今日上限）' : '') };
+    },
+    // 手动查询当前余额，供领取后回显。
+    manualRights: async () => {
+      try { return await readRights(); } catch (error) { return null; }
+    },
     queryRights: readRights,
     // long: 同步读取最近一次真实查询结果，供配置页展示；没有数据时明确返回 null。
     rightsStatus: () => lastRights,

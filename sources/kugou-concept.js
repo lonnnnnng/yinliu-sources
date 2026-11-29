@@ -682,6 +682,26 @@
   };
 
   on(EVENT_NAMES.request, async payload => {
+    // long: 显式领取动作仅供外部验证工具调用；音流的 request 事件固定是 musicUrl，
+    // 手动领取与播放时的自动补领完全解耦，不改变播放路径行为。
+    if (payload && payload.source === 'kg' && payload.action === 'claimRights') {
+      const user = account();
+      if (!user.token || user.userid === '0') throw new Error('未配置 token + userid，无法领取');
+      const today = chinaDay(Date.now());
+      const before = adState.day === today ? adState.hours : 0;
+      // long: 把 state.nextCheckAt 临时清零，让这次手动调用不看播放路径的限流；
+      // 调用结束由 supplementVip 自己的 finally 写回，播放路径行为不受影响。
+      const state = globalThis.__yinliu_kugou_vip_state__;
+      if (state && state.day === today) state.nextCheckAt = 0;
+      await supplementVip(Date.now() + 15000);
+      const after = adState.day === today ? adState.hours : 0;
+      const outcome = (globalThis.__yinliu_kugou_vip_state__ || {}).outcome || 'unknown';
+      if (after > before) return '已领取 ' + (after - before) + ' 小时（今日累计 ' + after + ' 小时）';
+      if (outcome === 'quota-exhausted') throw new Error('今日额度已用完');
+      if (outcome === 'covered') throw new Error('今天起 7 天日历已覆盖，无需再领');
+      if (outcome === 'ad-awarded' || outcome === 'supplemented') return '已领取（今日累计 ' + after + ' 小时）';
+      throw new Error('领取未完成：' + outcome);
+    }
     if (!payload || payload.source !== 'kg' || payload.action !== 'musicUrl') throw new Error('本源仅支持酷狗播放取址');
     const info = payload.info || {};
     const musicInfo = { ...(info.musicInfo || {}) };

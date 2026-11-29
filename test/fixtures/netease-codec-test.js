@@ -4027,6 +4027,28 @@
         } };
       },
       claimFreeListen: () => claimFreeListen(context()),
+      // long: 供验证器手动触发的显式领取；忽略冷却与次数配置，一次只领一次。
+      // 音流的 request 事件只发 musicUrl，永远不会走到这里，因此不影响自动领取逻辑。
+      manualClaim: async () => {
+        const ctx = context();
+        if (!ctx.parsed.MUSIC_U) return { ok: false, message: "\u672A\u914D\u7F6E MUSIC_U\uFF0C\u65E0\u6CD5\u9886\u53D6" };
+        const outcome = await claimOnce(ctx);
+        if (!outcome.flag) return { ok: false, message: outcome.message || "\u5E7F\u544A\u6743\u76CA\u672A\u53D1\u653E" };
+        return {
+          ok: true,
+          minutes: outcome.minutes,
+          upper: outcome.upper === true,
+          message: "\u5DF2\u9886\u53D6 " + outcome.minutes + " \u5206\u949F" + (outcome.upper ? "\uFF08\u5DF2\u8FBE\u4ECA\u65E5\u4E0A\u9650\uFF09" : "")
+        };
+      },
+      // 手动查询当前余额，供领取后回显。
+      manualRights: async () => {
+        try {
+          return await readRights();
+        } catch (error) {
+          return null;
+        }
+      },
       queryRights: readRights,
       // long: 同步读取最近一次真实查询结果，供配置页展示；没有数据时明确返回 null。
       rightsStatus: () => lastRights,
