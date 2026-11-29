@@ -44,7 +44,6 @@ import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
@@ -78,7 +77,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var traceView: TextView
     private lateinit var resolvedUrlView: TextView
     private lateinit var playbackStatus: TextView
-    private lateinit var playerView: PlayerView
+    // long: 本工具只测音频，没有视频画面；不创建 PlayerView，改用进度条 + 时间标签展示播放推进。
+    private lateinit var progressBar: android.widget.ProgressBar
+    private lateinit var progressTime: TextView
     private lateinit var titleField: EditText
     private lateinit var singerField: EditText
     private lateinit var durationField: EditText
@@ -271,13 +272,18 @@ class MainActivity : ComponentActivity() {
         content.addView(resolvedUrlView)
         content.addView(button("查看/复制本次完整 URL") { showResolvedUrl() }, matchWrap())
 
-        playerView = PlayerView(this).apply {
-            useController = true
-            setBackgroundColor(Color.BLACK)
+        progressTime = TextView(this).apply {
+            text = "0:00 / 0:00"
+            textSize = 13f
+            setTextColor(Color.rgb(45, 54, 66))
+            setPadding(0, dp(6), 0, dp(2))
         }
-        content.addView(playerView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(190)).apply {
-            topMargin = dp(8)
-        })
+        content.addView(progressTime, matchWrap())
+        progressBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            progress = 0
+        }
+        content.addView(progressBar, matchWrap())
         playbackStatus = label("播放器尚未开始")
         content.addView(playbackStatus)
 
@@ -401,7 +407,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun initializePlayer() {
-        playerView.player = null
         player?.release()
         val provider = currentProvider
         val httpFactory = DefaultHttpDataSource.Factory()
@@ -414,7 +419,7 @@ class MainActivity : ComponentActivity() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
             .build()
             .also { instance ->
-                playerView.player = instance
+                // long: 音频场景不需要画面，不绑定任何 PlayerView；进度由 watchPlayback 单独驱动。
                 instance.addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (playbackState == Player.STATE_READY && rejectShortMedia(instance)) return
@@ -921,6 +926,13 @@ class MainActivity : ComponentActivity() {
                     val position = instance.currentPosition
                     val duration = instance.duration.takeIf { it > 0 }?.div(1000) ?: 0
                     val short = duration > 0 && playingTrackDuration > duration + 5
+                    // long: 进度条按千分比映射，时长为 0（尚未就绪）时保持 0，避免除零。
+                    if (duration > 0) {
+                        progressBar.progress = ((position / 1000f) / duration * 1000).toInt().coerceIn(0, 1000)
+                    } else {
+                        progressBar.progress = 0
+                    }
+                    progressTime.text = clockOf(position) + " / " + clockOf(duration * 1000L)
                     playbackStatus.text = "正在播放 ${position / 1000}s / ${duration}s" + if (short) " · 时长不足，疑似试听" else " · 完整曲需播至结尾验收"
                     if (position / 1000 >= 3 && position / 10000 > lastReported) {
                         lastReported = position / 10000
@@ -1127,6 +1139,12 @@ class MainActivity : ComponentActivity() {
 
     private fun matchWrap() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    // long: 毫秒转 m:ss；不依赖 Intl / SimpleDateFormat，避免格式化开销。
+    private fun clockOf(ms: Long): String {
+        val total = (ms / 1000).coerceAtLeast(0)
+        return "%d:%02d".format(total / 60, total % 60)
+    }
     private fun putIfNotBlank(target: JSONObject, key: String, value: String) {
         val clean = value.trim()
         if (clean.isNotEmpty()) target.put(key, clean)
@@ -1138,7 +1156,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         progressWatcher?.let(mainHandler::removeCallbacks)
-        playerView.player = null
         player?.release()
         player = null
         loginWebView.stopLoading()
