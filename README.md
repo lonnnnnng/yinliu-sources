@@ -86,6 +86,8 @@ https://cdn.jsdelivr.net/gh/lonnnnnng/yinliu-sources@<commit>/sources/netease.js
 
 **酷我不声明 FLAC**：web 明文取址路径对 `br=flac` 一律回落 128k mp3，匿名与登录账号实测一致。0.2.0 起只声明 `128k`/`320k`。
 
+**QQ 音乐当前不可用**（2026-11-30 实测）。`music.vkey.GetVkey.UrlGetVkey` 一律返回 `104009 invalidq`，与登录态、网关（`u.y.qq.com` / `u6.y.qq.com`）、网络环境均无关；app 侧的 `CgiGetDownUrl` 要求真实 app musickey，网页登录的 `qm_keyst` 不被接受（`10006`）。因此 `qqmusic.js` 在音流里选中后必然取址失败。公开歌单读取（`CgiGetDiss`）匿名可用，但无法用于播放。
+
 **酷我畅听（看广告换时长）只记账、不解锁音质**：接口可调（H5 变体不需要 `kw_sign`），领取返回 30 分钟且按 uid 累计，但 `switches` 响应不含播放 token，取址码率与匿名完全一致。详见 [KUWO_FREEMODE.md](KUWO_FREEMODE.md)。
 
 **单一账号 + 199 天累计记录的样本**，不应外推为所有账号每天都能拿到相同奖励。
@@ -96,20 +98,20 @@ https://cdn.jsdelivr.net/gh/lonnnnnng/yinliu-sources@<commit>/sources/netease.js
 
 只有网易云与酷狗概念版经过真机验收并接入自动领额度。其余为协议候选源，可用性以 [ACCEPTANCE.md](ACCEPTANCE.md) 渠道表为准。
 
-| 渠道 | 文件 |
-| --- | --- |
-| 网易云 XEAPI 直连 0.4.1 | [`netease.js`](sources/netease.js) |
-| 酷狗概念直连 0.3.0 | [`kugou-concept.js`](sources/kugou-concept.js) |
-| QQ 音乐 | [`qqmusic.js`](sources/qqmusic.js) |
-| 酷我音乐 0.2.0 | [`kuwo.js`](sources/kuwo.js) |
-| 咪咕音乐 | [`migu.js`](sources/migu.js) |
-| 千千音乐 | [`qianqian.js`](sources/qianqian.js) |
-| 哔哩哔哩音频直连 | [`bilibili.js`](sources/bilibili.js) |
-| B 站本机转发（需本机服务） | [`bilibili-local.js`](sources/bilibili-local.js) |
-| 5sing | [`fivesing.js`](sources/fivesing.js) |
-| JOOX | [`joox.js`](sources/joox.js) |
-| Jamendo | [`jamendo.js`](sources/jamendo.js) |
-| 汽水音乐（候选，真机验收失败） | [`soda.js`](sources/soda.js) |
+| 渠道 | 文件 | 状态 |
+| --- | --- | --- |
+| 网易云 XEAPI 直连 0.4.1 | [`netease.js`](sources/netease.js) | 真机验收通过 |
+| 酷狗概念直连 0.3.0 | [`kugou-concept.js`](sources/kugou-concept.js) | 真机验收通过 |
+| QQ 音乐 | [`qqmusic.js`](sources/qqmusic.js) | **取址接口已失效，不可用** |
+| 酷我音乐 0.2.0 | [`kuwo.js`](sources/kuwo.js) | 可取址；未做整曲验收 |
+| 咪咕音乐 | [`migu.js`](sources/migu.js) | 候选 |
+| 千千音乐 | [`qianqian.js`](sources/qianqian.js) | 候选 |
+| 哔哩哔哩音频直连 | [`bilibili.js`](sources/bilibili.js) | 候选 |
+| B 站本机转发（需本机服务） | [`bilibili-local.js`](sources/bilibili-local.js) | 候选 |
+| 5sing | [`fivesing.js`](sources/fivesing.js) | 候选 |
+| JOOX | [`joox.js`](sources/joox.js) | 候选 |
+| Jamendo | [`jamendo.js`](sources/jamendo.js) | 候选 |
+| 汽水音乐 | [`soda.js`](sources/soda.js) | 真机验收失败 |
 
 ---
 

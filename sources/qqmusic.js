@@ -1,6 +1,10 @@
 /*!
  * @name 音流·QQ 音乐直连
  * @description QQ 音乐 vkey 播放地址解析，Cookie 可选
+ *
+ * 状态（2026-11-30 实测）：当前不可用。UrlGetVkey 一律返回 104009 "invalidq"，
+ * 与登录态、网关、网络环境均无关；app 侧 CgiGetDownUrl 需要真实 app musickey，
+ * 网页登录的 qm_keyst 不被接受（10006）。保留文件仅作协议参考，选中会取址失败。
  * @version 0.1.0
  * @author long
  * @license AGPL-3.0
