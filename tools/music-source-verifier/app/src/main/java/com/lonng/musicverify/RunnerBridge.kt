@@ -41,13 +41,14 @@ class RunnerBridge(
         .readTimeout(30, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)
         .addNetworkInterceptor { chain ->
-            val host = chain.request().url.host.lowercase(Locale.ROOT)
-            if (host !in allowedHosts) throw IOException("请求跳转到未允许的域名")
-            if (!chain.request().url.isHttps) throw IOException("接口请求必须使用 HTTPS")
-            // long: 多个平台都在允许列表中，但跨主机跳转不能把原平台 Cookie 或鉴权头带到另一个平台。
-            val request = if (host != chain.call().request().url.host) chain.request().newBuilder()
-                .removeHeader("Cookie").removeHeader("Authorization").build() else chain.request()
-            chain.proceed(request)
+            // long: 不限制目标域名——源由使用者自己加载，能请求哪些接口应由源决定。
+            // 仍保留两条与安全相关的约束：必须是 HTTPS；跨主机跳转剥离 Cookie/Authorization，
+            // 避免原平台凭据被带到另一个平台。
+            val request = chain.request()
+            if (!request.url.isHttps) throw IOException("接口请求必须使用 HTTPS")
+            val redirected = request.url.host != chain.call().request().url.host
+            chain.proceed(if (redirected) request.newBuilder()
+                .removeHeader("Cookie").removeHeader("Authorization").build() else request)
         }
         .build()
 
@@ -97,9 +98,8 @@ class RunnerBridge(
         val url = payload.optString("url")
         val options = payload.optJSONObject("options") ?: JSONObject()
         val uri = try { URI(url) } catch (_: Throwable) { null }
-        val host = uri?.host?.lowercase(Locale.ROOT)
-        if (uri == null || uri.scheme != "https" || host !in allowedHosts) {
-            finishHttp(id, error = "请求目标不在平台接口允许列表")
+        if (uri == null || uri.scheme != "https") {
+            finishHttp(id, error = "接口请求必须是合法的 HTTPS 地址")
             return
         }
 
@@ -309,13 +309,5 @@ class RunnerBridge(
     private companion object {
         const val maxResponseBytes = 16 * 1024 * 1024
         const val maxCookieLength = 4096
-        // long: 清单只放行"解析源实际会请求的接口域"。酷我畅听走 wapi.kuwo.cn，
-        // nmobi/anymatch 是取址 CDN 调度域，缺了会让源在验证器里报"请求目标不在允许列表"。
-        val allowedHosts = setOf(
-            "mobi.kuwo.cn", "nmobi.kuwo.cn", "anymatch.kuwo.cn", "wapi.kuwo.cn",
-            "search.kuwo.cn", "u.y.qq.com", "interface3.music.163.com",
-            "gateway.kugou.com", "m.kugou.com", "trackercdn.kugou.com", "userservice.kugou.com",
-            "app.c.nf.migu.cn", "c.musicapp.migu.cn",
-        )
     }
 }
