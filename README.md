@@ -119,7 +119,7 @@ https://cdn.jsdelivr.net/gh/lonnnnnng/yinliu-sources@<commit>/sources/netease.js
 
 配套的 Android 工具，用来在真机上验证登录态、复制 Cookie 配置、实测播放地址：
 
-**[下载 音乐源验证器 1.0.0](https://github.com/lonnnnnng/yinliu-sources/releases/tag/verifier-v1.0.0)**（正式证书签名）
+**[下载 音乐源验证器 1.0.3](https://github.com/lonnnnnng/yinliu-sources/releases/tag/verifier-v1.0.3)**（正式证书签名，可直接覆盖升级 1.0.x）
 
 - 支持网页登录、酷狗概念版扫码
 - 「复制网页配置」/「复制酷狗配置」直接产出可粘贴到音流的 Cookie
