@@ -483,10 +483,10 @@ class MainActivity : ComponentActivity() {
         updateCopyButtons()
     }
 
-    // long: 匿名态没有可领的账号凭据，直接置灰避免误点。
+    // long: 是否需要账号由源自己判定（有的源从配置项取 uid，不依赖 Cookie），
+    // 因此这里只要求已加载解析源；缺凭据时由源返回明确错误，不用界面猜。
     private fun updateClaimButton() {
-        val selected = selectedCandidates.getOrNull(cookieSpinner.selectedItemPosition)?.value.orEmpty()
-        claimButton.isEnabled = !busy && selected.isNotBlank()
+        claimButton.isEnabled = !busy && !loadedSourceText.isNullOrBlank()
     }
 
     private fun updateCopyButtons() {
@@ -725,8 +725,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun pickSourceFile() {
-        try { pickSourceFile.launch("application/javascript") }
-        catch (_: Throwable) { pickSourceFile.launch("*/*") }
+        // long: 系统文件选择器按 MIME 过滤，Android 常把 .js 归为 application/octet-stream
+        // 或干脆识别不出类型，导致用 application/javascript 打开时"下载"目录显示为空。
+        // 这里直接用 */* 打开，选中后再由加载流程校验内容。
+        try { pickSourceFile.launch("*/*") }
+        catch (_: Throwable) { pickSourceFile.launch("application/javascript") }
     }
 
     private fun loadSourceFromUrl() {
@@ -798,6 +801,8 @@ class MainActivity : ComponentActivity() {
                 loadedSourceSha = sha256(text)
                 sourceStatus.text = "已加载 $label\nSHA-256 ${loadedSourceSha.take(16)}…  长度 ${text.length} 字节"
                 appendTrace("解析源已加载：$label（SHA-256 ${loadedSourceSha.take(16)}）")
+                // long: 领取按钮的可用性取决于"是否已加载源"，加载成功后要立即刷新。
+                updateClaimButton()
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 sourceStatus.text = "加载失败：${safeMessage(error.message)}"
@@ -821,13 +826,18 @@ class MainActivity : ComponentActivity() {
     private fun claimRightsManually() {
         if (busy) return
         val provider = currentProvider
+        // long: 不再要求"必须选了非匿名 Cookie"——有的源从配置项取账号标识。
+        // 缺凭据时由源返回明确错误，界面不替它猜。
         val selectedCookie = selectedCandidates.getOrNull(cookieSpinner.selectedItemPosition)?.value.orEmpty()
-        if (selectedCookie.isBlank()) { sourceStatus.text = "请先选择非匿名登录态再领取"; return }
         lifecycleScope.launch {
             try {
                 setBusy(true)
                 appendTrace("手动领取开始 · ${provider.title}")
                 ensureSourceLoaded(provider)
+                // long: 领取与播放一样要先把脚本注入运行时；漏掉这一步会得到"配置未打开"。
+                val initialized = loadScript(provider)
+                val sources = initialized.optJSONObject("sources") ?: JSONObject()
+                require(sources.has(provider.sourceId)) { "脚本未注册 ${provider.sourceId} 能力" }
                 configureScript(provider, selectedCookie)
                 // long: claimRights 不需要曲目信息，传最小合法 info 即可。
                 val payload = JSONObject().put("source", provider.sourceId).put("action", "claimRights")
@@ -869,6 +879,8 @@ class MainActivity : ComponentActivity() {
         configWaiter = CompletableDeferred()
         runnerWebView.evaluateJavascript("window.__lx_open_config__();", null)
         val view = withTimeout(5_000) { configWaiter!!.await() }.also { configWaiter = null }
+        val viewError = view.optString("error")
+        check(viewError.isBlank()) { safeMessage(viewError.ifBlank { "脚本未返回配置" }) }
         val fields = view.optJSONArray("config") ?: JSONArray()
         val values = JSONObject()
         for (index in 0 until fields.length()) {

@@ -16,10 +16,12 @@
   // （原生变体 freemium/* 会返回 miss sign），因此纯 JS 可调用。
   const FREEMODE = 'https://wapi.kuwo.cn/openapi/v1/user/freeMode/h5';
   const UA = 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36';
+  // long: 只声明 web 明文路径实测能拿到的两档。flac 曾在表里，但该路径对
+  // br=flac 一律回落 128k mp3（匿名与登录账号实测一致），保留会让用户选了必失败，
+  // 因此不再向宿主声明；宿主会按声明的 320k 取最佳可用档。
   const QUALITY = {
     '128k': { br: '128kmp3', minimum: 128000, format: 'mp3' },
     '320k': { br: '320kmp3', minimum: 320000, format: 'mp3' },
-    flac: { br: 'flac', minimum: 320000, format: 'flac' },
   };
   const settings = { cookie: '', uid: '' };
   const text = value => value == null ? '' : String(value).trim();
@@ -64,7 +66,10 @@
     ...(options && options.body ? { body: JSON.stringify(options.body) } : {}),
   }, (error, response) => {
     if (error || !response || response.statusCode < 200 || response.statusCode >= 300) {
-      reject(new Error('酷我请求失败')); return;
+      // long: 带上状态码与固定文案便于定位，不回显 URL（可能含歌曲与账号参数）。
+      const code = response ? response.statusCode : 0;
+      reject(new Error('酷我请求失败' + (code ? '（HTTP ' + code + '）' : (error && error.message ? '（' + String(error.message).slice(0, 40) + '）' : ''))));
+      return;
     }
     const raw = response.body;
     if (raw && typeof raw === 'object') { resolve(raw); return; }
@@ -119,6 +124,7 @@
   };
 
   send(EVENT_NAMES.inited, { status: true, sources: {
+    // long: actions 声明 musicUrl 之外不额外暴露；claimRights 仅在宿主显式发起时处理。
     kw: { actions: ['musicUrl'], qualitys: Object.keys(QUALITY) },
   } });
 

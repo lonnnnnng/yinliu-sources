@@ -309,8 +309,11 @@ class RunnerBridge(
     private companion object {
         const val maxResponseBytes = 16 * 1024 * 1024
         const val maxCookieLength = 4096
+        // long: 清单只放行"解析源实际会请求的接口域"。酷我畅听走 wapi.kuwo.cn，
+        // nmobi/anymatch 是取址 CDN 调度域，缺了会让源在验证器里报"请求目标不在允许列表"。
         val allowedHosts = setOf(
-            "mobi.kuwo.cn", "u.y.qq.com", "interface3.music.163.com",
+            "mobi.kuwo.cn", "nmobi.kuwo.cn", "anymatch.kuwo.cn", "wapi.kuwo.cn",
+            "search.kuwo.cn", "u.y.qq.com", "interface3.music.163.com",
             "gateway.kugou.com", "m.kugou.com", "trackercdn.kugou.com", "userservice.kugou.com",
             "app.c.nf.migu.cn", "c.musicapp.migu.cn",
         )

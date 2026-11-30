@@ -131,3 +131,22 @@ test('取址路径不受领取逻辑影响', async () => {
   assert.equal(calls.filter(c => c.path.includes('freeMode')).length, 0);
   assert.equal(calls.length, 1);
 });
+
+// long: 声明来自 Object.keys(QUALITY)，直接对源码文本断言最稳，不依赖夹具捕获 inited。
+test('只声明 128k/320k：flac 不在能力表内', () => {
+  const text = source;
+  assert.ok(!/flac: \{ br: 'flac'/.test(text), 'QUALITY 不应再包含 flac 条目');
+  assert.match(text, /'320k': \{ br: '320kmp3'/);
+  assert.match(text, /'128k': \{ br: '128kmp3'/);
+});
+
+test('请求 flac 时明确报不支持，而不是静默降档', async () => {
+  const { handlers, calls } = host({});
+  const view = handlers.get('showConfigView')();
+  save(view, { cookie: '', uid: '' });
+  await assert.rejects(
+    handlers.get('request')({ source: 'kw', action: 'musicUrl', info: { type: 'flac', musicInfo: { songmid: '474678847' } } }),
+    /不支持请求的音质/,
+  );
+  assert.equal(calls.length, 0, '不支持的档位不应发出任何请求');
+});
