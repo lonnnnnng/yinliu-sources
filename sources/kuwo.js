@@ -1,7 +1,7 @@
 /*!
  * @name 音流·酷我音乐直连
- * @description 酷我 mobi.s 播放地址解析
- * @version 0.1.0
+ * @description 酷我 mobi.s 播放地址解析 + 畅听时长领取
+ * @version 0.2.0
  * @author long
  * @license AGPL-3.0
  *
@@ -12,42 +12,124 @@
 
   const { EVENT_NAMES, on, send, request } = globalThis.lx;
   const API = 'https://mobi.kuwo.cn/mobi.s';
+  // long: 畅听（看广告换时长）走 openapi 的 h5 变体。实测该变体不要求 kw_sign
+  // （原生变体 freemium/* 会返回 miss sign），因此纯 JS 可调用。
+  const FREEMODE = 'https://wapi.kuwo.cn/openapi/v1/user/freeMode/h5';
   const UA = 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36';
   const QUALITY = {
     '128k': { br: '128kmp3', minimum: 128000, format: 'mp3' },
     '320k': { br: '320kmp3', minimum: 320000, format: 'mp3' },
     flac: { br: 'flac', minimum: 320000, format: 'flac' },
   };
-  const settings = { cookie: '' };
+  const settings = { cookie: '', uid: '' };
   const text = value => value == null ? '' : String(value).trim();
+  // long: 畅听接口按 loginUid 记账，uid 必须来自本人登录 Cookie 或配置项。
+  const cookieValue = (raw, key) => {
+    const match = new RegExp('(?:^|;)\\s*' + key + '=([^;]*)').exec(raw || '');
+    return match ? decodeURIComponent(match[1].trim()) : '';
+  };
+  const accountUid = () => {
+    const fromField = text(settings.uid);
+    if (/^\d+$/.test(fromField) && fromField !== '0') return fromField;
+    const fromCookie = text(cookieValue(settings.cookie, 'uid')) || text(cookieValue(settings.cookie, 'userid'));
+    return /^\d+$/.test(fromCookie) && fromCookie !== '0' ? fromCookie : '';
+  };
   const query = params => Object.keys(params).map(key => encodeURIComponent(key) + '=' + encodeURIComponent(String(params[key]))).join('&');
 
   on(EVENT_NAMES.showConfigView, () => ({
     title: '酷我音乐直连',
-    config: [{ key: 'cookie', type: 'password', title: '酷我 Cookie（可留空）', value: settings.cookie,
-      description: 'Cookie 仅随请求发送给酷我；匿名可用范围由曲目版权和酷我接口决定。' }],
+    config: [
+      { key: 'cookie', type: 'password', title: '酷我 Cookie（取址可留空，领时长必填）', value: settings.cookie,
+        description: 'Cookie 仅随请求发送给酷我。留空可匿名取址（多数曲目可播，音质受版权限制）；'
+          + '「领取畅听时长」需要本人登录 Cookie 中的 uid。' },
+      { key: 'uid', type: 'input', title: '酷我 uid（可留空）', value: settings.uid,
+        description: '留空时自动从 Cookie 的 uid 字段读取。畅听时长按 uid 记账，匿名无法领取。' },
+    ],
     onSave(values) {
       const cookie = text(values.cookie);
       if (/[\r\n]/.test(cookie) || cookie.length > 4096) return { result: false, message: 'Cookie 必须是单行且不超过 4096 字符' };
       settings.cookie = cookie;
-      return { result: true, message: '酷我 Cookie 已保存' };
+      const uid = text(values.uid);
+      if (uid && !/^\d+$/.test(uid)) return { result: false, message: '酷我 uid 必须是数字' };
+      settings.uid = uid;
+      return { result: true, message: '酷我配置已保存' };
     },
   }));
 
-  const get = url => new Promise((resolve, reject) => request(url, {
-    method: 'GET', timeout: 15000,
-    headers: { 'User-Agent': UA, Referer: 'https://www.kuwo.cn/', ...(settings.cookie ? { Cookie: settings.cookie } : {}) },
+  const call = (url, options) => new Promise((resolve, reject) => request(url, {
+    method: (options && options.method) || 'GET', timeout: 15000,
+    headers: { 'User-Agent': UA, Referer: 'https://www.kuwo.cn/',
+      ...(options && options.json ? { 'Content-Type': 'application/json' } : {}),
+      ...(settings.cookie ? { Cookie: settings.cookie } : {}) },
+    ...(options && options.body ? { body: JSON.stringify(options.body) } : {}),
   }, (error, response) => {
-    if (error || !response || response.statusCode < 200 || response.statusCode >= 300) { reject(new Error('酷我播放地址请求失败')); return; }
-    try { resolve(typeof response.body === 'string' ? JSON.parse(response.body) : response.body); }
+    if (error || !response || response.statusCode < 200 || response.statusCode >= 300) {
+      reject(new Error('酷我请求失败')); return;
+    }
+    const raw = response.body;
+    if (raw && typeof raw === 'object') { resolve(raw); return; }
+    try { resolve(JSON.parse(String(raw))); }
     catch (_) { reject(new Error('酷我响应格式无法识别')); }
   }));
+  const get = url => call(url);
+
+  // long: openapi 公共参数。h5 变体不校验 kw_sign，但仍要求 kw_timestamp。
+  const openapiQuery = uid => {
+    const ts = String(Date.now());
+    const p = { user: uid || '0', android_id: '', prod: 'kwplayer_ar_12.2.6.0', corp: 'kuwo', newver: '3',
+      vipver: '12.2.6.0', source: 'kwplayer_ar', p2p: '1', uid: uid || '0', apiversion: '59',
+      version: '12.2.6.0', kw_timestamp: ts };
+    return Object.keys(p).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(p[k])).join('&');
+  };
+  const freeMode = async (name, uid, options) => {
+    const url = FREEMODE + '/' + name + '?srcType=cyp&apiv=1&' + openapiQuery(uid);
+    const result = await call(url, options);
+    if (Number(result.code) !== 200) {
+      const code = Number(result.code) || 0;
+      if (code === -1002) throw new Error('接口要求 kw_sign（原生签名），当前路径不可用');
+      throw new Error('畅听接口返回 ' + code + '：' + text(result.msg || '未知错误'));
+    }
+    return result.data || {};
+  };
+  // long: 一次领取 = 上报一个 30 分钟块。实测不校验 adToken（传 default 即可），
+  // 服务端按 loginUid 累计 useCount 并顺延 endTime；是否真正解锁音质仍需按账号实测。
+  const claimFreeMode = async () => {
+    const uid = accountUid();
+    if (!uid) return { ok: false, message: '未配置本人 uid：畅听时长按账号记账，请先在 Cookie 或 uid 字段填写' };
+    const before = await freeMode('lastCount', uid).catch(() => null);
+    const body = { loginUid: Number(uid), status: 1, extraTime: '0', token: 'default', type: 4, rewardArray: [] };
+    const data = await freeMode('switches', uid, { method: 'POST', body, json: true });
+    const endTime = Number(data.endTime) || 0;
+    const useCount = Number(data.useCount) || 0;
+    const single = Number(data.singleTime) || 0;
+    if (!(endTime > 0)) return { ok: false, message: '服务端未返回有效截止时间' };
+    const remainMs = endTime - Date.now();
+    const hours = Math.floor(remainMs / 3600000);
+    const minutes = Math.floor((remainMs % 3600000) / 60000);
+    return { ok: true, useCount, singleTime: single, endTime,
+      message: '已领取 ' + single + ' 分钟，今日第 ' + useCount + ' 次；畅听截止 ' + clock(endTime)
+        + '（剩余 ' + (hours ? hours + ' 小时 ' : '') + minutes + ' 分钟）'
+        + (before && before.num != null ? '；接口剩余次数 ' + before.num : '') };
+  };
+  // long: 手写 UTC+8 格式化，不依赖 Intl，QuickJS 与 Node 结果一致。
+  const clock = ms => {
+    const pad = n => String(n).padStart(2, '0');
+    const d = new Date(Number(ms) + 8 * 3600000);
+    return pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
+  };
 
   send(EVENT_NAMES.inited, { status: true, sources: {
     kw: { actions: ['musicUrl'], qualitys: Object.keys(QUALITY) },
   } });
 
   on(EVENT_NAMES.request, async payload => {
+    // long: 显式领取动作仅供外部验证工具调用；音流的 request 事件固定是 musicUrl，
+    // 手动领取与播放取址完全解耦，不改变播放路径行为。
+    if (payload && payload.source === 'kw' && payload.action === 'claimRights') {
+      const result = await claimFreeMode();
+      if (!result.ok) throw new Error(result.message);
+      return result.message;
+    }
     if (payload.source !== 'kw' || payload.action !== 'musicUrl') throw new Error('仅处理音流酷我音乐歌曲');
     const music = payload.info && payload.info.musicInfo || {};
     const rid = text(music.songmid);
