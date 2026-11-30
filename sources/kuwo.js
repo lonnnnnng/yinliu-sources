@@ -1,7 +1,7 @@
 /*!
  * @name 音流·酷我音乐直连
  * @description 酷我 mobi.s 播放地址解析 + 畅听时长领取
- * @version 0.2.0
+ * @version 0.3.0
  * @author long
  * @license AGPL-3.0
  *
@@ -23,13 +23,16 @@
     '128k': { br: '128kmp3', minimum: 128000, format: 'mp3' },
     '320k': { br: '320kmp3', minimum: 320000, format: 'mp3' },
   };
-  const settings = { cookie: '', uid: '' };
+  const settings = { cookie: '', uid: '', sid: '' };
   const text = value => value == null ? '' : String(value).trim();
   // long: 畅听接口按 loginUid 记账，uid 必须来自本人登录 Cookie 或配置项。
   const cookieValue = (raw, key) => {
     const match = new RegExp('(?:^|;)\\s*' + key + '=([^;]*)').exec(raw || '');
     return match ? decodeURIComponent(match[1].trim()) : '';
   };
+  // long: 畅听状态查询必须带 sid 与 loginUid，缺了服务端只会回 status=0/endTime=0
+  // （这也是早前误判"状态读不回"的原因）。
+  const accountSid = () => text(cookieValue(settings.cookie, 'sid')) || text(settings.sid);
   const accountUid = () => {
     const fromField = text(settings.uid);
     if (/^\d+$/.test(fromField) && fromField !== '0') return fromField;
@@ -38,14 +41,33 @@
   };
   const query = params => Object.keys(params).map(key => encodeURIComponent(key) + '=' + encodeURIComponent(String(params[key]))).join('&');
 
-  on(EVENT_NAMES.showConfigView, () => ({
+  // long: 文案必须同时说明"领到了"和"对音质无效"——只报时长会让人以为能听高音质。
+  const describeFreeMode = state => {
+    if (!state) return '尚未读取畅听状态（需本人 uid，最好同时带 Cookie 里的 sid）。';
+    const parts = [];
+    if (state.active) {
+      const left = state.endTime - Date.now();
+      const h = Math.floor(left / 3600000), m = Math.floor((left % 3600000) / 60000);
+      parts.push('服务端记账：畅听中，截止 ' + clock(state.endTime) + '（剩余 ' + (h ? h + ' 小时 ' : '') + m + ' 分钟）');
+    } else {
+      parts.push('服务端记账：当前无生效畅听（status=' + state.status + '）');
+    }
+    if (state.remainCount != null) parts.push('接口剩余可领次数 ' + state.remainCount);
+    parts.push('注意：该记账只在本源之外生效，本源取址码率不受它影响');
+    return parts.join('。') + '。';
+  };
+  on(EVENT_NAMES.showConfigView, async () => {
+    // long: 只有确实有 uid 才联网，避免打开配置页就发请求；失败不影响打开。
+    const state = accountUid() ? await readFreeModeState().catch(() => null) : null;
+    return {
     title: '酷我音乐直连',
     config: [
       { key: 'cookie', type: 'password', title: '酷我 Cookie（取址可留空，领时长必填）', value: settings.cookie,
         description: 'Cookie 仅随请求发送给酷我。留空可匿名取址（多数曲目可播，音质受版权限制）；'
-          + '「领取畅听时长」需要本人登录 Cookie 中的 uid。' },
+          + '「领取畅听时长」需要本人登录 Cookie 中的 uid 与 sid。' },
       { key: 'uid', type: 'input', title: '酷我 uid（可留空）', value: settings.uid,
-        description: '留空时自动从 Cookie 的 uid 字段读取。畅听时长按 uid 记账，匿名无法领取。' },
+        description: '留空时自动从 Cookie 的 uid 字段读取。畅听时长按 uid 记账，匿名无法领取。'
+          + describeFreeMode(state) },
     ],
     onSave(values) {
       const cookie = text(values.cookie);
@@ -56,7 +78,8 @@
       settings.uid = uid;
       return { result: true, message: '酷我配置已保存' };
     },
-  }));
+    };
+  });
 
   const call = (url, options) => new Promise((resolve, reject) => request(url, {
     method: (options && options.method) || 'GET', timeout: 15000,
@@ -81,10 +104,32 @@
   // long: openapi 公共参数。h5 变体不校验 kw_sign，但仍要求 kw_timestamp。
   const openapiQuery = uid => {
     const ts = String(Date.now());
+    const sid = accountSid();
     const p = { user: uid || '0', android_id: '', prod: 'kwplayer_ar_12.2.6.0', corp: 'kuwo', newver: '3',
       vipver: '12.2.6.0', source: 'kwplayer_ar', p2p: '1', uid: uid || '0', apiversion: '59',
       version: '12.2.6.0', kw_timestamp: ts };
+    // long: 状态查询与记账都按 (uid, sid) 定位；sid 缺失时服务端只回空壳。
+    if (uid) p.loginUid = uid;
+    if (sid) p.sid = sid;
     return Object.keys(p).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(p[k])).join('&');
+  };
+  // long: 一次只读查询：拿到服务端记账的畅听状态与剩余次数。
+  const readFreeModeState = async () => {
+    const uid = accountUid();
+    if (!uid) return null;
+    const [info, count] = await Promise.all([
+      freeMode('info', uid).catch(() => null),
+      freeMode('lastCount', uid).catch(() => null),
+    ]);
+    if (!info && !count) return null;
+    const endTime = Number((info || {}).endTime) || 0;
+    return {
+      status: Number((info || {}).status) || 0,
+      endTime,
+      singleTime: Number((info || {}).singleTime) || 0,
+      remainCount: count && count.num != null ? Number(count.num) : null,
+      active: endTime > Date.now(),
+    };
   };
   const freeMode = async (name, uid, options) => {
     const url = FREEMODE + '/' + name + '?srcType=cyp&apiv=1&' + openapiQuery(uid);

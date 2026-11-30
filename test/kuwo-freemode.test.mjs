@@ -44,12 +44,12 @@ function host(replies) {
   return { handlers, calls };
 }
 
-const save = (view, values) => view.onSave(values);
+const save = async (view, values) => view.onSave(values);
 
 test('畅听领取：无 uid 时明确拒绝，不发送任何请求', async () => {
   const { handlers, calls } = host({});
-  const view = handlers.get('showConfigView')();
-  save(view, { cookie: '', uid: '' });
+  const view = await handlers.get('showConfigView')();
+  await save(view, { cookie: '', uid: '' });
   await assert.rejects(handlers.get('request')({ source: 'kw', action: 'claimRights', info: {} }), /未配置本人 uid/);
   assert.equal(calls.length, 0);
 });
@@ -61,8 +61,8 @@ test('畅听领取：从 Cookie 解析 uid 并上报 switches', async () => {
       code: 200, data: { singleTime: 30, useCount: 7, endTime: Date.now() + 30 * 60000, status: 1 },
     }),
   });
-  const view = handlers.get('showConfigView')();
-  save(view, { cookie: 'kw_token=abc; uid=123456789', uid: '' });
+  const view = await handlers.get('showConfigView')();
+  await save(view, { cookie: 'kw_token=abc; uid=123456789', uid: '' });
   const message = await handlers.get('request')({ source: 'kw', action: 'claimRights', info: {} });
   assert.match(message, /已领取 30 分钟/);
   assert.match(message, /今日第 7 次/);
@@ -82,8 +82,8 @@ test('畅听领取：uid 字段优先于 Cookie', async () => {
       code: 200, data: { singleTime: 30, useCount: 1, endTime: Date.now() + 60000 },
     }),
   });
-  const view = handlers.get('showConfigView')();
-  save(view, { cookie: 'uid=111', uid: '222' });
+  const view = await handlers.get('showConfigView')();
+  await save(view, { cookie: 'uid=111', uid: '222' });
   await handlers.get('request')({ source: 'kw', action: 'claimRights', info: {} });
   assert.equal(JSON.parse(calls.find(c => c.path.endsWith('/switches')).body).loginUid, 222);
 });
@@ -93,8 +93,8 @@ test('畅听领取：服务端要求签名时给出明确错误', async () => {
     '/openapi/v1/user/freeMode/h5/lastCount': JSON.stringify({ code: 200, data: {} }),
     '/openapi/v1/user/freeMode/h5/switches': JSON.stringify({ code: -1002, msg: 'miss sign or timestamp param' }),
   });
-  const view = handlers.get('showConfigView')();
-  save(view, { cookie: 'uid=123', uid: '' });
+  const view = await handlers.get('showConfigView')();
+  await save(view, { cookie: 'uid=123', uid: '' });
   await assert.rejects(handlers.get('request')({ source: 'kw', action: 'claimRights', info: {} }), /kw_sign/);
 });
 
@@ -103,15 +103,15 @@ test('畅听领取：endTime 缺失时不报成功', async () => {
     '/openapi/v1/user/freeMode/h5/lastCount': JSON.stringify({ code: 200, data: {} }),
     '/openapi/v1/user/freeMode/h5/switches': JSON.stringify({ code: 200, data: { useCount: 1 } }),
   });
-  const view = handlers.get('showConfigView')();
-  save(view, { cookie: 'uid=123', uid: '' });
+  const view = await handlers.get('showConfigView')();
+  await save(view, { cookie: 'uid=123', uid: '' });
   await assert.rejects(handlers.get('request')({ source: 'kw', action: 'claimRights', info: {} }), /未返回有效截止时间/);
 });
 
-test('uid 非数字时保存被拒绝', () => {
+test('uid 非数字时保存被拒绝', async () => {
   const { handlers } = host({});
-  const view = handlers.get('showConfigView')();
-  const result = view.onSave({ cookie: '', uid: 'abc' });
+  const view = await handlers.get('showConfigView')();
+  const result = await view.onSave({ cookie: '', uid: 'abc' });
   assert.equal(result.result, false);
   assert.match(result.message, /必须是数字/);
 });
@@ -122,8 +122,8 @@ test('取址路径不受领取逻辑影响', async () => {
       code: 200, data: { url: 'https://kw.example/a.mp3', bitrate: 320, format: 'mp3' },
     }),
   });
-  const view = handlers.get('showConfigView')();
-  save(view, { cookie: '', uid: '' });
+  const view = await handlers.get('showConfigView')();
+  await save(view, { cookie: '', uid: '' });
   const url = await handlers.get('request')({
     source: 'kw', action: 'musicUrl', info: { type: '320k', musicInfo: { songmid: '474678847' } },
   });
@@ -142,11 +142,52 @@ test('只声明 128k/320k：flac 不在能力表内', () => {
 
 test('请求 flac 时明确报不支持，而不是静默降档', async () => {
   const { handlers, calls } = host({});
-  const view = handlers.get('showConfigView')();
-  save(view, { cookie: '', uid: '' });
+  const view = await handlers.get('showConfigView')();
+  await save(view, { cookie: '', uid: '' });
   await assert.rejects(
     handlers.get('request')({ source: 'kw', action: 'musicUrl', info: { type: 'flac', musicInfo: { songmid: '474678847' } } }),
     /不支持请求的音质/,
   );
   assert.equal(calls.length, 0, '不支持的档位不应发出任何请求');
+});
+
+test('配置页展示服务端记账的畅听状态，并标明对本源无效', async () => {
+  const future = Date.now() + 90 * 60000;
+  const { handlers, calls } = host({
+    '/openapi/v1/user/freeMode/h5/info': JSON.stringify({ code: 200, data: { status: 1, endTime: future, singleTime: 30 } }),
+    '/openapi/v1/user/freeMode/h5/lastCount': JSON.stringify({ code: 200, data: { num: 40 } }),
+  });
+  const before = calls.length;
+  // 先把 uid 存进去（onSave 不联网）
+  const view0 = await handlers.get('showConfigView')();
+  await view0.onSave({ cookie: 'uid=483618716; sid=2200484051_0', uid: '' });
+  const view = await handlers.get('showConfigView')();
+  const desc = view.config.find(f => f.key === 'uid').description;
+  assert.match(desc, /服务端记账：畅听中/);
+  assert.match(desc, /剩余可领次数 40/);
+  assert.match(desc, /本源取址码率不受它影响/);
+  // 状态查询应带 sid 与 loginUid，否则服务端只回空壳
+  const info = calls.slice(before).find(c => c.path.endsWith('/info'));
+  assert.ok(info, '应发出 info 请求');
+  assert.match(info.url, /[?&]sid=2200484051_0/);
+  assert.match(info.url, /[?&]loginUid=483618716/);
+});
+
+test('配置页：没有 uid 时不联网，并如实说明未读取', async () => {
+  const { handlers, calls } = host({});
+  const view = await handlers.get('showConfigView')();
+  assert.equal(calls.length, 0, '无 uid 不应发出任何请求');
+  const desc = view.config.find(f => f.key === 'uid').description;
+  assert.match(desc, /尚未读取畅听状态/);
+});
+
+test('配置页：状态接口失败时不影响打开', async () => {
+  const { handlers } = host({
+    '/openapi/v1/user/freeMode/h5/info': JSON.stringify({ code: -1002, msg: 'miss sign' }),
+    '/openapi/v1/user/freeMode/h5/lastCount': JSON.stringify({ code: 200, data: { num: 5 } }),
+  });
+  const v0 = await handlers.get('showConfigView')();
+  await v0.onSave({ cookie: 'uid=123', uid: '' });
+  const view = await handlers.get('showConfigView')();
+  assert.equal(view.config.length, 2);
 });

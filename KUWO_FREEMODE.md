@@ -9,6 +9,7 @@
 | 领取接口能否纯 JS 调用 | **能**，走 H5 变体，不需要 `kw_sign` |
 | 领取是否按账号记账 | **是**，按 `loginUid` 累计 `useCount`，换 uid 从 1 重算 |
 | 领取是否需要真实 adToken | **不需要**，`token: "default"` 即可通过 |
+| 领取是否在服务端真实记账 | **是**，`info` 带 `sid`+`loginUid` 能读回 `status`/`endTime` |
 | 领取是否真正解锁音质 | **未生效**，取址码率与匿名完全一致 |
 | 单次时长 / 上限 | 30 分钟 / 连续 32 次未见上限 |
 
@@ -56,15 +57,18 @@ POST /openapi/v1/user/freeMode/h5/switches
 连续调用 32 次（测试 uid）：`useCount` 1→32，`endTime` 每次 +30 分钟，**未触发任何上限**。
 换新 uid 后 `useCount` 回到 1，证明状态按 uid 记账而不是按 IP 共享。
 
-### 但 `info` 读不回
+### `info` 能读回，但必须带 `sid` 与 `loginUid`
 
-同一 uid、领取 4 次之后：
+早前误判过"状态读不回"，原因是查询时漏了这两个参数。补上后状态正常返回：
 
 ```
-info → status: 0, endTime: 0, singleTime: 30
+GET /openapi/v1/user/freeMode/h5/info
+    ?srcType=cyp&apiv=1&uid=<uid>&sid=<sid>&loginUid=<uid>&kw_timestamp=<ms>
+→ {status: "1", endTime: 1796033133662, singleTime: "30"}
 ```
 
-`switches` 的记账与 `info` 读取的不是同一份记录。
+缺 `sid`/`loginUid` 时服务端只回空壳（`status: 0, endTime: 0`），
+不要据此判断"没记账"。`lastCount` 同理会返回 `num`（剩余可领次数，实测 40）。
 
 ### 取址码率完全不变
 
@@ -114,6 +118,10 @@ nmobi.kuwo.cn/mobi.s?f=kuwo&q=<DES加密+libkpk.so处理后的密文>
 - `endTime` 缺失时不报成功
 - 与播放路径完全解耦（音流的 request 事件固定是 `musicUrl`）
 
+配置页会展示服务端记账的状态（0.3.0 起）：打开配置页时若已有 uid，
+只读查询 `info` + `lastCount`，显示"畅听中/截止时间/剩余可领次数"，
+并在末尾写明"该记账只在本源之外生效，本源取址码率不受它影响"。
+
 验证器真机结果：
 
 ```
@@ -123,7 +131,7 @@ HTTP 200 wapi.kuwo.cn/openapi/v1/user/freeMode/h5/switches · code=200
 
 ## 后续可选
 
-**A. 把 `info` 接进源**：只读展示畅听状态，明说对音质无效。
+**A. 把 `info` 接进源** —— 已在 0.3.0 完成：配置页展示状态，并明确对音质无效。
 
 **B. 还原 `kw_sign`**：需要逆向 `libkpk.so`，工作量大且不保证成功；成功后还需构造 DES 加密的 `q` 参数与 `kpk()` 二次处理。
 
