@@ -301,6 +301,103 @@ token 的 556 字符载荷是服务端加密数据，且：
 
 剩下的可能只有「让 SDK 走完流程拿一个真 token」（路径 2），而不是「算出 token」。
 
+## 六之三、走通广告全流程后的最终结论（2026-12-01 22:xx）
+
+这次**完整跑通了一次「浏览广告 → 时长入账」**，拿到了此前缺失的所有环节。
+
+### 实测：广告确实能加时长
+
+触发方式：在畅听页点「去浏览」（淘宝 15 秒广告位）
+
+```
+前台切换到 com.tencent.qqmusic/com.qq.e.tg.ADActivity   ← 广点通广告页
+停留 15 秒以上 → 返回畅听页
+```
+
+时长变化（实测）：
+
+```
+操作前 remainFreeTime = 27 分 50 秒
+操作后 remainFreeTime = 55 分 01 秒      ← +27 分钟
+```
+
+### 加时长的真实通道不是 SetFreeTime
+
+用持久 hook（`Page.addScriptToEvaluateOnNewDocument`）抓到广告完成后的 21 条请求，
+**其中没有 `SetFreeTime`，也没有 `SetTaskInfo`**。
+
+真正的加时长请求是：
+
+```
+POST https://tmead.y.qq.com/actnodesvr/act/main
+     ?actid=aUcpjZXFA&_b=qmusic&g_tk=1887542407&_=1796121122865
+
+g_tk=1887542407&uin=1105744725&format=json&inCharset=utf-8&outCharset=utf-8
+&notice=0&platform=h5&needNewCode=1&ct=23&cv=0
+&adtoken=1%2C3%2C30072002%2C1105744725%2CK7dPZjKHETxYQKd4QdEb%2FSKgWji45SoO7cgVB0kHZwS...
+```
+
+**链路图（已确认）**：
+
+```
+H5「去浏览」
+  └→ jsbridge → GDT 广告 SDK
+       └→ com.qq.e.tg.ADActivity（广告播放）
+            └→ 完成后 SDK 回调服务端
+                 └→ 服务端签发 adtoken（1,3,广告位ID,uin,<512字符>）
+                      └→ H5 带 adtoken 调 actnodesvr/act/main
+                           └→ 时长入账
+```
+
+`SetFreeTime` 属于另一套「任务系统」（`AdsFreeListen`），与浏览广告这条链路**不是同一条**。
+
+### adtoken 的实测特征
+
+与任务型 token 同构，但参数每次变化：
+
+| 字段 | 任务 token（SetTaskInfo） | 广告 adtoken（actnodesvr） |
+| --- | --- | --- |
+| 段 0 / 段 1 | `1, 3` | `1, 3` |
+| 段 2（广告位 ID） | `30075702` | `30072002`（**每次不同**） |
+| 段 3（uin） | `1105744725` | 同 |
+| 段 4（服务端载荷） | 556 字符 base64 | 512 字符 base64 |
+| 总长 | 580 | 536 |
+| `g_tk` | `634413239` | `1887542407`（**每次不同**） |
+
+用广告 adtoken 调 `SetFreeTime`：
+
+| 组合 | ret |
+| --- | --- |
+| type=36 stage=1 / stage=2 | **`-100021`**（新错误码，token 被接受） |
+| type=31 stage=1 / stage=2 | `-100001`（type 不匹配） |
+
+`-100021` 未出现在 bundle 分支里，推测是「该广告位额度已用/次数已满」。
+
+### 复现尝试
+
+用 curl 复现 `actnodesvr` 请求失败（`HTTP 000`），`tmead.y.qq.com` 对本地 TLS 指纹不兼容；
+Python `urllib` 同样报 `UNEXPECTED_EOF_WHILE_READING`。该域名需要 App 内的 TLS 栈。
+
+### 最终结论
+
+**「本地生成合法 token」在密码学上不可行**，理由已完整：
+
+1. 段 4 是服务端加密载荷（512 或 556 字符），需要服务端私钥才能构造
+2. 与广告位 ID、uin、业务类型绑定，且广告位 ID 每次随机
+3. 一次性，用过即失效
+4. 服务端校验来源（`-100010` / `-100021` / `-100014` 分别对应不同失效原因）
+
+**能做的只有**：真看广告（已验证可行，+27 分钟实测），或 hook 广告 SDK 让它以为播放完成。
+
+### 已验证的完整能力
+
+| 能力 | 状态 | 备注 |
+| --- | --- | --- |
+| 查剩余时长 | ✅ | SSR 数据 `remainFreeTime` |
+| 查任务与奖励 | ✅ | 需 `g_tk` + `platform:h5` + `OpenUDID` |
+| 广告加时长 | ✅ | 实测 +27 分钟，但必须真人看 |
+| 本地生成 token | ❌ | 服务端私钥加密，不可行 |
+
 ## 七、下一步（需等任务重置）
 
 **明日做任务 1（不是任务 2）时抓完整请求** —— 因为 `SetFreeTime` 用的是 type=31，需要 type=31 的 token：
