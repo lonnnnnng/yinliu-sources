@@ -23,7 +23,7 @@
 | music-lib 渠道 | 本地脚本 | POCO / 运行记录 | 状态 |
 |---|---|---|---|
 | 酷我 | `sources/kuwo.js` | 播放会话到 46 秒以上 | 已验证播放 |
-| QQ 音乐 | `sources/qqmusic.js` | 匿名 VKey 未返回可播放地址；另有 QQ 媒体会话记录，但无法归因到该 JS 解析源。2026-11-30 复测：`UrlGetVkey` 一律 `104009 invalidq`（换网关/网络/登录态均同）；app 侧 `CgiGetDownUrl` 需真实 app musickey，网页 `qm_keyst` 被拒（`10006`） | **当前不可用** |
+| QQ 音乐 | `sources/qqmusic.js` | **可取址**。2026-12-01 复测：模块名应为 `vkey.GetVkeyServer`/`CgiGetVkey`，此前用 `music.vkey.GetVkey` 导致 `104009 invalidq`，属模块名错误而非权益问题。带网页登录态（`qm_keyst`+`uin`）取 128k 成功，下载 2,510,892 字节 / 156.85s，与曲目页 `size_128mp3`、`interval` 一致；320k 对非会员 `104003`，源内自动回退 128k。畅听时长：`music.stream.TaskFreeListen.GetFreeListenTask` 可调但服务端报 0 次，`GetTempVIPInfo` 需 App 原生签名。详见 QQ_MUSIC.md |
 | 网易云 | `sources/netease.js` | 128k 播放超过 1:45；曲目全长约 3:54 | 已验证播放 |
 | 酷狗 | `sources/kugou-concept.js` | 128k 有超过 45 秒的设备播放记录；320k 匿名设备登记被拒。现存部分会话记录不能单独证明解析器归属 | 128k 有播放证据，源级归属部分未确认；320k 失败 |
 | 咪咕 | `sources/migu.js` | 播放进度超过 51 秒 | 已验证播放 |

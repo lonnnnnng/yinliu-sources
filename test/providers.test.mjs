@@ -54,13 +54,46 @@ test('QQ 音乐按 songmid 生成 vkey 文件名并只返回匹配文件', async
   assert.equal(url, 'https://ws.stream.qqmusic.qq.com/M800001Abcdef123001Abcdef123.mp3?token=x');
   assert.equal(host.requests.length, 1);
   const body = JSON.parse(host.requests[0].options.body);
-  assert.equal(body.req_1.module, 'music.vkey.GetVkey');
+  assert.equal(body.req_1.module, 'vkey.GetVkeyServer');
+  assert.equal(body.req_1.method, 'CgiGetVkey');
   assert.equal(host.requests[0].options.headers.Cookie, undefined);
 });
 
 test('QQ 音乐匿名 vkey 被拒绝时不伪造播放地址', async () => {
   const host = createHost(() => ({ body: { req_1: { code: 1000, data: { midurlinfo: [] } } } }), { scriptPath: script('qqmusic') });
-  await assert.rejects(host.request(payload('128k', { songmid: '001Abcdef123' }, 'tx')), /未返回该账号可播放的 vkey/);
+  await assert.rejects(host.request(payload('128k', { songmid: '001Abcdef123' }, 'tx')), /QQ 音乐未返回可播放地址/);
+});
+
+test('QQ 音乐 320k 无权益时自动回退 128k', async () => {
+  // long: 非会员请求 320k 会拿到 104003，源应回退到 128k 而不是整首失败。
+  const host = createHost(data => {
+    const filename = JSON.parse(data.options.body).req_1.param.filename[0];
+    if (filename.startsWith('M800')) {
+      return { body: { req_1: { code: 0, data: { sip: ['http://sip.test/'],
+        midurlinfo: [{ filename, purl: '', result: 104003 }] } } } };
+    }
+    return { body: { req_1: { code: 0, data: { sip: ['http://sip.test/'],
+      midurlinfo: [{ filename, purl: '/M500x.mp3?vkey=1', result: 0 }] } } } };
+  }, { scriptPath: script('qqmusic') });
+  const url = await host.request(payload('320k', { songmid: '001Abcdef123' }, 'tx'));
+  assert.equal(url, 'http://sip.test/M500x.mp3?vkey=1');
+  assert.equal(host.requests.length, 2);
+  const first = JSON.parse(host.requests[0].options.body);
+  const second = JSON.parse(host.requests[1].options.body);
+  assert.match(first.req_1.param.filename[0], /^M800/);
+  assert.match(second.req_1.param.filename[0], /^M500/);
+});
+
+test('QQ 音乐未配置 Cookie 时 uin 为 0', async () => {
+  const host = createHost(data => {
+    const filename = JSON.parse(data.options.body).req_1.param.filename[0];
+    return { body: { req_1: { code: 0, data: { sip: ['http://sip.test/'],
+      midurlinfo: [{ filename, purl: '/a.mp3?v=1', result: 0 }] } } } };
+  }, { scriptPath: script('qqmusic') });
+  await host.request(payload('128k', { songmid: '001Abcdef123' }, 'tx'));
+  const body = JSON.parse(host.requests[0].options.body);
+  assert.equal(body.comm.uin, '0');
+  assert.equal(body.req_1.param.uin, '0');
 });
 
 test('酷我只请求选择的档位并校验实际码率/格式', async () => {
