@@ -160,7 +160,83 @@ headers: { "X-FM-TRACEID": Object(a.a)() }      // 必填
 
 如果确实是研究目的（分析 TME 广告链路的安全性），路径 1 和路径 2 是有价值的对象，但应先明确这是研究而非日常使用。
 
-## 六、下一步
+## 六、2026-12-01 当晚的实测结果
+
+按路径 1 执行，但**当日任务已完成，无法触发新的激励视频**：
+
+```
+任务1：已完成    任务2：已完成（1/1）    任务3：去下载（下载类，非激励视频）
+```
+
+因此拿不到 token 样本。改为不依赖样本的**服务端行为探测**：
+
+### 探测一：token 格式是否影响校验
+
+固定 `type=31, stage=2, sourceId=74, identifier` 等参数，只替换 token：
+
+| token 内容 | 长度 | ret |
+| --- | --- | --- |
+| 空串 | 0 | -100001 |
+| `1` | 1 | -100001 |
+| `1700000000`（10 位时间戳） | 10 | -100001 |
+| `1796116188164`（13 位） | 13 | -100001 |
+| `default` | 7 | -100001 |
+| 16 / 32 / 64 / 128 位字母串 | — | -100001 |
+| JWT 形态（`a.b.c`） | 37 / 68 | -100001 |
+
+**与格式、长度完全无关**——所有情况返回同一个错误码，说明服务端根本没进行到 token 内容校验。
+
+### 探测二：是否缺参数
+
+| 参数组合 | ret |
+| --- | --- |
+| token + `extParam.ma_posid=12345` + `need_reward_receive` | -100001 |
+| token + 仅 `need_reward_receive` | -100001 |
+| token，无 extParam | -100001 |
+| 无 token 字段 | -100001 |
+| 最简（type/stage/token/uin） | -100001 |
+
+### 探测三：对照组（同 comm）
+
+| 接口 | 返回 | 说明 |
+| --- | --- | --- |
+| `AdsFreeListen.GetTaskInfo` | `code=0, ret=None` | **通** —— comm 有效 |
+| `TaskFreeListen.GetFreeModeConfig` | `code=500003` | 模块名写错（该接口属 `TaskFreeListen`） |
+| `AdsFreeListen.SetFreeTime` | `ret=-100001` | 任何组合都拒 |
+
+### 结论
+
+comm 有效（GetTaskInfo 通过），但 `SetFreeTime` 在**参数/环境层**就被拒绝，且与 token 内容无关。
+
+两种解释：
+- 存在尚未找到的必填参数（如真实广告位 `ma_posid`、与 token 绑定的上下文）
+- 服务端对 `SetFreeTime` 有额外的环境校验，不满足即返回统一的 `-100001`
+
+**只有拿到一次真实请求（真实 token + 真实 ma_posid）才能区分这两者。** 当日任务已完成，无法继续。
+
+## 七、下一步（需等任务重置）
+
+**明日在 App 内做一次任务 2，同时抓完整请求。** 这是唯一能推进的动作：
+
+```bash
+# ① 开日志
+adb logcat -c && adb logcat | grep -iE "onRewardWithToken|onRewardADEvent"
+
+# ② 在 App 里点任务2「去完成」，看完广告后手动关闭奖励窗口
+
+# ③ 同时用 CDP 抓页面发出的 SetFreeTime 原始请求
+#    （在页面里 hook XMLHttpRequest，保存 body）
+```
+
+拿到后要回答三个问题：
+
+1. `token` 的真实长度与字符集 → 判断是 JWT / 随机票据 / 客户端生成
+2. 真实请求里 `extParam` 到底带了哪些键（尤其 `ma_posid`）
+3. `token` 与服务端下发的关系 → 决定有没有可能复现
+
+**在这些问题有答案之前，任何"构造 token"的方案都只是猜测。**
+
+## 八、最小动作
 
 要推进的话，最小动作是第 1 步：**在 App 里看一次广告，同时抓 `onRewardWithToken` 日志**。
 
