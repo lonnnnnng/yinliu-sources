@@ -64,21 +64,80 @@ import com.google.zxing.EncodeHintType
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class MainActivity : ComponentActivity() {
     private lateinit var root: LinearLayout
-    private lateinit var mainPanel: ScrollView
     private lateinit var loginPanel: LinearLayout
     private lateinit var loginWebView: WebView
     private lateinit var runnerWebView: WebView
-    private lateinit var providerSpinner: Spinner
-    private lateinit var qualitySpinner: Spinner
-    private lateinit var cookieSpinner: Spinner
-    private lateinit var copyWebConfigButton: Button
-    private lateinit var copyKugouConfigButton: Button
-    private lateinit var loginStatus: TextView
+    // long: 用索引代替 Spinner 持有选择状态；控件层换成胶囊组，业务读写仍是这三个下标。
+    private var providerIndex: Int = 0
+    private var qualityIndex: Int = 0
+    private var cookieIndex: Int = 0
+    private var qualityOptions: List<String> = emptyList()
+    private lateinit var ui: UiTokens
+    private val themeStore by lazy { ThemeStore(this) }
+    private lateinit var providerTabs: TabBar
+    private lateinit var qualityPills: PillSegmented
+    private lateinit var pageHost: android.widget.FrameLayout
+    private lateinit var verifyPage: LinearLayout
+    private lateinit var verifyScroll: ScrollView
+    private lateinit var diagPage: LinearLayout
+    private lateinit var settingsPage: ScrollView
+    private lateinit var cookiePillHost: LinearLayout
+    private lateinit var cookiePills: PillScroller
+    private lateinit var copyConfigButton: TextView
+    private lateinit var sourceLine: TextView
+    private lateinit var diagContent: LinearLayout
+    private lateinit var diagPlatformLine: TextView
+    private lateinit var diagScroll: ScrollView
+    private lateinit var dockSlot: LinearLayout
+    private lateinit var dock: DockBar
+    private lateinit var loginActionsBar: LinearLayout
+    private val traceLines = mutableListOf<TraceLine>()
+    private var diagFilterMode = "all"  // all | failures | platform
+    private var diagFollowTail = true
+    private var currentPage = 0
+
+    /**
+     * 每个平台一份独立状态。
+     * long: 切换平台不再复用同一套内容——源、登录态候选、选中曲目、解析结果都按平台隔离，
+     * 切回来能看到该平台原来的样子，不会互相污染。
+     */
+    data class ProviderState(
+        var cookieIndex: Int = 0,
+        var candidates: List<CookieCandidate>? = null,
+        var sourceText: String? = null,
+        var sourceLabel: String = "",
+        var sourceSha: String = "",
+        var sourceAtMillis: Long = 0,
+        var track: TestTrack? = null,
+        var qualityIndex: Int = 0,
+        var resolvedUrl: String? = null,
+        var searchKeyword: String = "",
+    )
+
+    private val providerStates = mutableMapOf<String, ProviderState>()
+    /** 正在编辑哪个平台的状态槽；切换时用它决定把内容写回谁。 */
+    private var savingProviderId: String = Providers.all.first().sourceId
+
+    private fun stateOf(providerId: String): ProviderState =
+        providerStates.getOrPut(providerId) { ProviderState() }
+
+    private fun currentState(): ProviderState = stateOf(currentProvider.sourceId)
+    private lateinit var trackResultHost: LinearLayout
+    private lateinit var actionErrorView: TextView
+    private lateinit var urlCard: LinearLayout
+    private lateinit var pillProgress: PillProgress
+    private lateinit var playPauseButton: TextView
+    private lateinit var restartButton: TextView
+    private lateinit var settingsSourceRow: ListRow
+    private lateinit var settingsSourceDetail: ListRow
+    private lateinit var settingsTraceRow: ListRow
+    private lateinit var settingsCookieRow: ListRow
+    private lateinit var settingsClearSourceButton: TextView
+    private lateinit var loginToolbarTitle: TextView
     private lateinit var traceView: TextView
     private lateinit var resolvedUrlView: TextView
     private lateinit var playbackStatus: TextView
     // long: 本工具只测音频，没有视频画面；不创建 PlayerView，改用进度条 + 时间标签展示播放推进。
-    private lateinit var progressBar: android.widget.ProgressBar
     private lateinit var progressTime: TextView
     private lateinit var titleField: EditText
     private lateinit var singerField: EditText
@@ -95,13 +154,18 @@ class MainActivity : ComponentActivity() {
     private lateinit var loginDomain: TextView
     private lateinit var qrImage: ImageView
     // long: 源不再内置，改为从 URL 或本地文件加载；同时保留"从仓库取最新"的一键入口。
-    private lateinit var sourceUrlField: EditText
-    private lateinit var sourceStatus: TextView
-    private lateinit var claimButton: Button
+    private lateinit var claimButton: TextView
+    private lateinit var primaryActionButton: TextView
+    private lateinit var searchButton: TextView
+    private lateinit var searchInputRef: PillInput
     private var loadedSourceText: String? = null
     private var loadedSourceLabel: String = ""
     private var loadedSourceSha: String = ""
-    private val actionButtons = mutableListOf<Button>()
+    // long: 记录已加载源归属的平台；切换平台后不匹配时必须显式提示，
+    // 否则用户会在 QQ 平台下继续用酷我源取址，看起来像"只能加载酷我源"。
+    private var loadedSourceProviderId: String = ""
+    // long: PillButton 是 TextView 子类，集合类型放宽到 TextView 才能容纳新胶囊按钮。
+    private val actionButtons = mutableListOf<android.widget.TextView>()
     private var busy = false
     private var loginJob: Job? = null
     private var selectedTrack: TestTrack? = null
@@ -114,6 +178,8 @@ class MainActivity : ComponentActivity() {
     private var selectedCandidates = listOf(CookieCandidate("匿名（不带 Cookie）", "", ""))
     private var lastResolvedUrl: String? = null
     private var initWaiter: CompletableDeferred<JSONObject>? = null
+    /** 脚本注入阶段捕获到的错误原因，用于把"15 秒超时"还原成可读信息。 */
+    private var scriptError: String? = null
     private var configWaiter: CompletableDeferred<JSONObject>? = null
     private var configSavedWaiter: CompletableDeferred<JSONObject>? = null
     private val requestWaiters = mutableMapOf<Long, CompletableDeferred<JSONObject>>()
@@ -126,7 +192,13 @@ class MainActivity : ComponentActivity() {
     private var activeQrSession: KugouQrLogin.Session? = null
 
     private val currentProvider: Provider
-        get() = Providers.all[providerSpinner.selectedItemPosition.coerceIn(0, Providers.all.lastIndex)]
+        get() = Providers.all[providerIndex.coerceIn(0, Providers.all.lastIndex)]
+
+    private val currentQuality: String
+        get() = qualityOptions.getOrNull(qualityIndex).orEmpty()
+
+    private val selectedCookieValue: String
+        get() = selectedCandidates.getOrNull(cookieIndex)?.value.orEmpty()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -153,6 +225,7 @@ class MainActivity : ComponentActivity() {
             onConfigView = { configWaiter?.complete(it) },
             onConfigSaved = { configSavedWaiter?.complete(it) },
             onCompleted = { id, result -> requestWaiters.remove(id)?.complete(result) },
+            onScriptError = { message -> scriptError = message },
         )
         runnerWebView.addJavascriptInterface(bridge, "NativeBridge")
         configureRunnerWebView()
@@ -164,164 +237,45 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun buildViews() {
+        ui = UiTokens(this, themeStore.forcedDark())
+        applySystemBarAppearance()
+
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(246, 247, 249))
-            setPadding(dp(16), dp(12), dp(16), dp(10))
-        }
-        val heading = TextView(this).apply {
-            text = "音乐源真机验证器"
-            textSize = 23f
-            setTextColor(Color.rgb(28, 34, 43))
-            setPadding(0, dp(4), 0, dp(2))
-        }
-        root.addView(heading, matchWrap())
-        val subheading = TextView(this).apply {
-            text = "登录态 → 解析 URL → Media3 实播；诊断信息会自动脱敏"
-            textSize = 13f
-            setTextColor(Color.rgb(88, 96, 108))
-            setPadding(0, 0, 0, dp(10))
-        }
-        root.addView(subheading, matchWrap())
-
-        mainPanel = ScrollView(this)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        mainPanel.addView(content)
-        root.addView(mainPanel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-
-        content.addView(label("平台"))
-        providerSpinner = Spinner(this)
-        providerSpinner.adapter = adapter(Providers.all.map { it.title })
-        content.addView(providerSpinner, matchWrap())
-        providerSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                refreshProviderControls()
-            }
+            setBackgroundColor(ui.pageBase)
         }
 
-        // long: 源入口放在平台之上，因为"用哪份 JS"比"测哪个平台"更靠前；
-        // 不再内置任何脚本，加载成功后显示来源与 SHA-256，避免黑盒。
-        content.addView(label("解析源（URL 或本地文件，不内置）"))
-        val sourceActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        sourceActions.addView(button("URL 加载") { loadSourceFromUrl() }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        sourceActions.addView(button("文件加载") { pickSourceFile() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) })
-        content.addView(sourceActions, matchWrap().apply { topMargin = dp(4) })
-        content.addView(button("获取仓库最新源") { loadLatestFromRepo() }, matchWrap().apply { topMargin = dp(4) })
-        sourceUrlField = field(content, "源 URL（也可填仓库 raw 链接）", "留空时用默认仓库地址")
-        sourceStatus = label("尚未加载解析源；请先加载 URL、文件或仓库最新源。")
-        content.addView(sourceStatus)
+        // 内容区：三个页面共用一个 FrameLayout 宿主，登录面板覆盖在上面。
+        val contentFrame = android.widget.FrameLayout(this)
+        root.addView(contentFrame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        val authActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        authActions.addView(button("登录并读取 Cookie") { openLogin() }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        authActions.addView(button("重读本地登录态") { readCookies() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) })
-        content.addView(authActions, matchWrap().apply { topMargin = dp(8) })
-        loginStatus = label("未读取登录态；也可先测匿名解析。")
-        content.addView(loginStatus)
-        content.addView(label("本次测试使用的 Cookie 来源（只显示来源和数量，不显示值）"))
-        cookieSpinner = Spinner(this)
-        cookieSpinner.adapter = adapter(listOf("匿名（不带 Cookie）"))
-        content.addView(cookieSpinner, matchWrap())
+        pageHost = android.widget.FrameLayout(this)
+        contentFrame.addView(pageHost, android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+        ))
 
-        val copyActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        copyWebConfigButton = button("复制网页配置") { copySourceConfig(kugou = false) }
-        copyKugouConfigButton = button("复制酷狗配置") { copySourceConfig(kugou = true) }
-        copyActions.addView(copyWebConfigButton, LinearLayout.LayoutParams(0, dp(48), 1f))
-        copyActions.addView(copyKugouConfigButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) })
-        content.addView(copyActions, matchWrap())
-        content.addView(label("选择非匿名登录态后复制，粘贴到音流对应源的 Cookie 输入框。"))
-        cookieSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { updateCopyButtons(); updateClaimButton() }
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { updateCopyButtons(); updateClaimButton() }
+        buildVerifyPage()
+        buildDiagnosticsPage()
+        buildSettingsPage()
+
+        // Dock：悬浮胶囊，3 个目的地；登录面板打开时整条隐藏。
+        dockSlot = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(ui.dp(21), 0, ui.dp(21), ui.dp(10))
         }
-        updateCopyButtons()
+        dock = DockBar(this, ui, listOf(
+            Glyph.SHIELD to "验证",
+            Glyph.CHART to "诊断",
+            Glyph.SETTINGS to "设置",
+        )) { index -> switchPage(index) }
+        dockSlot.addView(dock, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+        ))
+        root.addView(dockSlot, matchWrap())
 
-        val clearButton = button("清除本工具全部网页登录态") { confirmClearCookies() }
-        content.addView(clearButton, matchWrap().apply { topMargin = dp(4) })
-
-        content.addView(label("请求音质"))
-        qualitySpinner = Spinner(this)
-        content.addView(qualitySpinner, matchWrap())
-        content.addView(label("测试曲目信息"))
-        keywordField = field(content, "歌曲或歌手", "输入后搜索并选择歌曲")
-        content.addView(button("搜索歌曲") { searchTracks() }, matchWrap())
-        searchStatus = label("先搜索并选歌，或展开高级参数手动填写。")
-        content.addView(searchStatus)
-        advancedPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        content.addView(button("展开 / 收起歌曲高级参数") {
-            advancedPanel.visibility = if (advancedPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }, matchWrap())
-        content.addView(advancedPanel, matchWrap())
-        titleField = field(advancedPanel, "歌曲名", "例如：测试歌曲")
-        singerField = field(advancedPanel, "歌手", "可留空")
-        durationField = field(advancedPanel, "完整时长（秒）", "例如：240", number = true)
-        songIdField = field(advancedPanel, "平台歌曲 ID / songmid", "对应渠道的歌曲标识")
-        hashField = field(advancedPanel, "酷狗 hash", "32 位十六进制，仅酷狗需要")
-        albumIdField = field(advancedPanel, "专辑 ID", "可留空")
-        contentIdField = field(advancedPanel, "咪咕 contentId", "可留空；留空时按标题搜索")
-        copyrightIdField = field(advancedPanel, "咪咕 copyrightId", "可留空")
-
-        content.addView(button("获取真实播放 URL 并播放") { runSourceTest() }, matchWrap().apply {
-            topMargin = dp(10)
-            bottomMargin = dp(8)
-        })
-        claimButton = button("领取额度（手动）") { claimRightsManually() }
-        content.addView(claimButton, matchWrap().apply { topMargin = dp(4) })
-        content.addView(label("手动领取一次：与播放时的自动补领互相独立，不会改变播放路径行为。"))
-        resolvedUrlView = label("尚未解析 URL")
-        content.addView(resolvedUrlView)
-        content.addView(button("查看/复制本次完整 URL") { showResolvedUrl() }, matchWrap())
-
-        progressTime = TextView(this).apply {
-            text = "0:00 / 0:00"
-            textSize = 13f
-            setTextColor(Color.rgb(45, 54, 66))
-            setPadding(0, dp(6), 0, dp(2))
-        }
-        content.addView(progressTime, matchWrap())
-        progressBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 1000
-            progress = 0
-        }
-        content.addView(progressBar, matchWrap())
-        playbackStatus = label("播放器尚未开始")
-        content.addView(playbackStatus)
-
-        content.addView(label("脱敏请求诊断（仅保存在当前界面内存中）"))
-        traceView = TextView(this).apply {
-            textSize = 12f
-            setTextColor(Color.rgb(45, 54, 66))
-            setBackgroundColor(Color.rgb(235, 238, 242))
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            minHeight = dp(100)
-        }
-        content.addView(traceView, matchWrap())
-
-        loginPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-        }
-        val loginActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        loginActions.addView(button("返回验证页") { closeLogin() }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        loginActions.addView(button("从此登录页读取 Cookie") { readCookies() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) })
-        loginPanel.addView(loginActions, matchWrap())
-        loginPanel.addView(button("缩小网页，显示完整登录入口") { repeat(4) { loginWebView.zoomOut() } }, matchWrap())
-        val loginTitle = TextView(this).apply {
-            text = "在下方官方页面完成真实登录。此 WebView 不注入脚本桥，也不会把账号密码交给验证器代码。"
-            textSize = 13f
-            setTextColor(Color.rgb(72, 81, 94))
-            setPadding(0, dp(8), 0, dp(8))
-        }
-        loginPanel.addView(loginTitle, matchWrap())
-        loginDomain = label("")
-        loginPanel.addView(loginDomain, matchWrap())
-        loginPageStatus = label("正在加载登录页…")
-        loginPanel.addView(loginPageStatus, matchWrap())
-        qrImage = ImageView(this).apply { visibility = View.GONE; contentDescription = "酷狗概念版登录二维码"; setBackgroundColor(Color.WHITE) }
-        loginPanel.addView(qrImage, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(260)))
-        loginWebView = WebView(this)
-        loginPanel.addView(loginWebView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(loginPanel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        buildLoginPanel(contentFrame)
 
         // long: LX 桥只附着在本地资源页；外部登录页使用另一个无桥 WebView，避免第三方页面调用原生接口。
         runnerWebView = WebView(this).apply {
@@ -329,12 +283,754 @@ class MainActivity : ComponentActivity() {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         root.addView(runnerWebView, LinearLayout.LayoutParams(dp(1), dp(1)))
+
         setContentView(root)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            view.setPadding(dp(16) + bars.left, dp(12) + bars.top, dp(16) + bars.right, dp(10) + bars.bottom)
+            view.setPadding(0, bars.top, 0, bars.bottom)
             insets
         }
+        switchPage(0)
+        refreshSourceReadiness()
+    }
+
+    /** 状态栏/导航栏背景与图标随主题，深色下用浅色图标。 */
+    private fun applySystemBarAppearance() {
+        window.statusBarColor = ui.pageBase
+        window.navigationBarColor = ui.pageBase
+        val light = if (ui.isDark()) 0 else
+            (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = light
+    }
+
+    /** 切换主题后重建界面（重建 Activity 会丢掉内存态，这里用局部重建保留业务状态）。 */
+    private fun applyThemeChange(mode: String) {
+        // long: 重建界面期间停止进度轮询，否则旧定时器会去访问尚未初始化的新控件。
+        progressWatcher?.let(mainHandler::removeCallbacks)
+        progressWatcher = null
+        themeStore.setMode(mode)
+        ui = UiTokens(this, themeStore.forcedDark())
+        applySystemBarAppearance()
+
+        // 重建前保留业务状态
+        val keepProvider = providerIndex
+        val keepCookie = cookieIndex
+        val keepSource = loadedSourceText
+        val keepSourceLabel = loadedSourceLabel
+        val keepSourceSha = loadedSourceSha
+        val keepSourceProvider = loadedSourceProviderId
+        val keepTrace = traceLines.toList()
+        val keepCandidates = selectedCandidates
+        val keepPage = currentPage
+        val keepKeyword = if (::keywordField.isInitialized) keywordField.text.toString() else ""
+
+        root.removeAllViews()
+        buildViews()
+
+        providerIndex = keepProvider
+        providerTabs.select(keepProvider, notify = false)
+        selectedCandidates = keepCandidates
+        cookieIndex = keepCookie
+        loadedSourceText = keepSource
+        loadedSourceLabel = keepSourceLabel
+        loadedSourceSha = keepSourceSha
+        loadedSourceProviderId = keepSourceProvider
+        traceLines.clear()
+        traceLines.addAll(keepTrace)
+        if (::keywordField.isInitialized && keepKeyword.isNotEmpty()) keywordField.setText(keepKeyword)
+
+        refreshCookiePills()
+        checkSourceMatchesProvider()
+        updateCopyButtons()
+        updateClaimButton()
+        refreshSettingsFacts()
+        renderTrace()
+        dock.select(keepPage, notify = false)
+        switchPage(keepPage)
+    }
+
+    /**
+     * 验证页：固定标题 + 平台 tab，下方按「源 / 登录态 / 曲目 / 播放」四组独立排布。
+     *
+     * long: 每组之间 20dp、组内 10–12dp；区块标题 15/20 w600，说明 13/18，
+     * 一个区块最多一个主按钮，其余为次级胶囊或纯文字，避免一堆同等重量的按钮抢注意力。
+     */
+    private fun buildVerifyPage() {
+        verifyPage = column(this)
+        pageHost.addView(verifyPage, android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+        ))
+
+        // 固定头部：标题 + 平台 tab
+        val pinned = column(this).apply {
+            setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(12))
+            setBackgroundColor(ui.pageBase)
+        }
+        verifyPage.addView(pinned, matchWrap())
+
+        pinned.addView(headerBlock(this, ui, "音乐源验证器", "加载源 · 确认登录态 · 取址并实播"))
+        // long: 页签形式（文字 + 底部指示条），不用胶囊按钮；标签精简到最短可辨识形式。
+        providerTabs = TabBar(this, ui, Providers.all.map { it.shortTitle }) { index ->
+            providerIndex = index
+            switchProvider(index)
+        }
+        pinned.addView(providerTabs, matchWrap().apply { topMargin = ui.dp(10) })
+        // 页签栏底部细分割线，与滚动内容拉开层次
+        pinned.addView(View(this).apply {
+            setBackgroundColor(ui.divider)
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dpf(0.6f).toInt().coerceAtLeast(1)).apply {
+            topMargin = ui.dp(0)
+        })
+
+        verifyScroll = ScrollView(this).apply { isFillViewport = true }
+        val content = column(this).apply {
+            setPadding(ui.dp(16), ui.dp(6), ui.dp(16), ui.dp(96))
+        }
+        verifyScroll.addView(content)
+        verifyPage.addView(verifyScroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f,
+        ))
+
+        // ═══ 1. 解析源：按钮 + 一行结果文案，其余信息一律不显示 ═══
+        content.addView(sectionTitle(this, ui, "解析源", top = 0))
+        val sourceCard = column(this).apply {
+            background = ui.rounded(ui.cardBase, 20)
+            setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(14))
+        }
+        content.addView(sourceCard, matchWrap())
+
+        sourceCard.addView(PillButton(this, ui, "获取最新源", "primary", 40) {
+            loadLatestFromRepo()
+        }, matchWrap())
+
+        // long: 只有一行：未获取时写"未获取"，取到后写脚本名。
+        sourceLine = UiTokens.textView(this, ui, "未获取", 13f, 18f, ui.textSub)
+        sourceCard.addView(sourceLine, matchWrapM(ui, top = 10))
+
+        // ═══ 2. 登录态：三个按钮 + 候选，不附加说明文案 ═══
+        content.addView(sectionTitle(this, ui, "登录态"))
+
+        val loginActions = row(this)
+        loginActions.addView(PillButton(this, ui, "登录", "primary", 38) { openLogin() }, weightRow(1f))
+        loginActions.addView(PillButton(this, ui, "重读", "tonal", 38) { readCookies() }, weightRow(1f).apply { marginStart = ui.dp(8) })
+        copyConfigButton = PillButton(this, ui, "复制", "tonal", 38) {
+            copySourceConfig(kugou = currentProvider.sourceId == "kg")
+        }
+        loginActions.addView(copyConfigButton, weightRow(1f).apply { marginStart = ui.dp(8) })
+        content.addView(loginActions, matchWrap())
+
+        cookiePillHost = column(this)
+        content.addView(cookiePillHost, matchWrapM(ui, top = 10))
+
+        // ═══ 3. 测试曲目 ═══
+        content.addView(sectionTitle(this, ui, "测试曲目"))
+        val trackCard = column(this).apply {
+            background = ui.rounded(ui.cardBase, 20)
+            setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(14))
+        }
+        content.addView(trackCard, matchWrap())
+
+        val searchInput = PillInput(this, ui, "歌曲或歌手", 42)
+        searchInput.setLeadingGlyph(Glyph.SEARCH)
+        searchInput.field.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) { searchTracks(); true } else false
+        }
+        trackCard.addView(searchInput, matchWrap())
+        keywordField = searchInput.field
+        searchInputRef = searchInput
+
+        searchButton = PillButton(this, ui, "搜索", "tonal", 38) { searchTracks() }
+        trackCard.addView(searchButton, matchWrap().apply { topMargin = ui.dp(12) })
+
+        searchStatus = UiTokens.textView(this, ui, "先搜索并选歌，或展开高级参数手动填写。", 13f, 18f, ui.textSub)
+        trackCard.addView(searchStatus, matchWrapM(ui, top = 12))
+        trackResultHost = column(this)
+        trackCard.addView(trackResultHost, matchWrap())
+
+        // 音质：与曲目同组，作为一行分段
+        val qualityRow = row(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        qualityRow.addView(UiTokens.textView(this, ui, "音质", 13f, 18f, ui.textSub).apply {
+            layoutParams = LinearLayout.LayoutParams(ui.dp(40), LinearLayout.LayoutParams.WRAP_CONTENT)
+        })
+        qualityOptions = Providers.all[providerIndex].qualities
+        qualityPills = PillSegmented(this, ui, qualityOptions) { index -> qualityIndex = index }
+        qualityRow.addView(qualityPills, weightRow(1f))
+        trackCard.addView(qualityRow, matchWrapM(ui, top = 14))
+
+        // 高级参数：默认收起
+        val advancedSection = ExpandableSection(this, ui, "高级参数（手动填写曲目）", Glyph.SETTINGS)
+        trackCard.addView(advancedSection, matchWrap().apply { topMargin = ui.dp(8) })
+        val advancedInner = column(this).apply {
+            background = ui.rounded(ui.blockBase, 14)
+            setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
+        }
+        advancedSection.bodyContainer().addView(advancedInner, matchWrap())
+
+        val gridRow1 = row(this)
+        val gridRow2 = row(this)
+        val gridRow3 = row(this)
+        val gridRow4 = row(this)
+        titleField = advancedField(advancedInner, gridRow1, "歌曲名", "例如：测试歌曲")
+        singerField = advancedField(advancedInner, gridRow1, "歌手", "可留空")
+        durationField = advancedField(advancedInner, gridRow2, "完整时长（秒）", "例如：240", number = true)
+        songIdField = advancedField(advancedInner, gridRow2, "平台 ID / songmid", "对应渠道标识")
+        hashField = advancedField(advancedInner, gridRow3, "酷狗 hash", "32 位十六进制")
+        albumIdField = advancedField(advancedInner, gridRow3, "专辑 ID", "可留空")
+        contentIdField = advancedField(advancedInner, gridRow4, "咪咕 contentId", "可留空")
+        copyrightIdField = advancedField(advancedInner, gridRow4, "咪咕 copyrightId", "可留空")
+        listOf(gridRow1, gridRow2, gridRow3, gridRow4).forEachIndexed { index, rowView ->
+            advancedInner.addView(rowView, matchWrap().apply { if (index > 0) topMargin = ui.dp(10) })
+        }
+
+        // ═══ 4. 播放 ═══
+        content.addView(sectionTitle(this, ui, "播放"))
+
+        // 主操作单独成块：整页唯一的主色实心按钮
+        primaryActionButton = PillButton(this, ui, "获取真实播放 URL 并播放", "primary", 46) { runSourceTest() }
+        content.addView(primaryActionButton, matchWrap().apply { topMargin = ui.dp(10) })
+        actionButtons += primaryActionButton
+
+        claimButton = PillButton(this, ui, "领取额度（手动）", "tonal", 38) {
+            claimRightsManually()
+        }
+        content.addView(claimButton, matchWrap().apply { topMargin = ui.dp(10) })
+        content.addView(UiTokens.textView(this, ui, "与播放时的自动补领独立；会真实消耗当日额度。", 13f, 18f, ui.textSub),
+            matchWrapM(ui, top = 8))
+
+        actionErrorView = UiTokens.textView(this, ui, "", 13f, 18f, ui.err)
+        actionErrorView.visibility = View.GONE
+        content.addView(actionErrorView, matchWrapM(ui, top = 12))
+
+        // 播放面板
+        val playbackCard = column(this).apply {
+            background = ui.rounded(ui.cardBase, 20)
+            setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(14))
+        }
+        content.addView(playbackCard, matchWrap().apply { topMargin = ui.dp(12) })
+
+        urlCard = column(this).apply { visibility = View.GONE }
+        playbackCard.addView(urlCard, matchWrap())
+        resolvedUrlView = UiTokens.textView(this, ui, "", 12f, 18f, ui.textSub, mono = true)
+        urlCard.addView(resolvedUrlView, matchWrap())
+        val urlActions = row(this)
+        urlActions.addView(PillButton(this, ui, "复制地址", "tonal", 34) { copyResolvedUrl() }, weightRow(1f))
+        urlActions.addView(PillButton(this, ui, "查看完整", "tonal", 34) { showResolvedUrl() }, weightRow(1f).apply { marginStart = ui.dp(8) })
+        urlCard.addView(urlActions, matchWrapM(ui, top = 10))
+
+        progressTime = UiTokens.textView(this, ui, "0:00 / 0:00", 15f, 20f, ui.textSub, mono = true)
+        playbackCard.addView(progressTime, matchWrapM(ui, top = 12))
+
+        pillProgress = PillProgress(this, ui)
+        pillProgress.onSeek = { fraction ->
+            val instance = player
+            if (instance != null && instance.mediaItemCount > 0 && instance.duration > 0) {
+                val target = (instance.duration * fraction).toLong()
+                instance.seekTo(target)
+                progressTime.text = clockOf(target) + " / " + clockOf(instance.duration)
+            }
+        }
+        playbackCard.addView(pillProgress, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(44),
+        ).apply { topMargin = ui.dp(2) })
+
+        val playerControls = row(this)
+        playPauseButton = PillButton(this, ui, "暂停", "tonal", 38) { togglePlayPause() }
+        playerControls.addView(playPauseButton, weightRow(1f))
+        restartButton = PillButton(this, ui, "从头开始", "tonal", 38) { restartPlayback() }
+        playerControls.addView(restartButton, weightRow(1f).apply { marginStart = ui.dp(8) })
+        playbackCard.addView(playerControls, matchWrapM(ui, top = 12))
+
+        playbackStatus = UiTokens.textView(this, ui, "播放器尚未开始", 13f, 18f, ui.textSub)
+        playbackCard.addView(playbackStatus, matchWrapM(ui, top = 10))
+    }
+
+    /** 诊断页：筛选栏 + 独立滚动的等宽日志卡。 */
+    private fun buildDiagnosticsPage() {
+        diagPage = column(this).apply {
+            visibility = View.GONE
+            setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16))
+        }
+        pageHost.addView(diagPage, android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+        ))
+
+        diagPage.addView(headerBlock(this, ui, "请求诊断", "只在当前进程内存中，重启即清空"))
+
+        // long: 诊断页原本与平台无关，切平台后看不出对应关系；这里显式标注当前平台。
+        diagPlatformLine = UiTokens.textView(this, ui, "", 13f, 18f, ui.accentText).apply {
+            background = ui.pill(ui.accentBg)
+            setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4))
+        }
+        diagPage.addView(diagPlatformLine, matchWrap().apply { topMargin = ui.dp(10) })
+
+        val filterRow = row(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+            .margin(ui, top = 16, bottom = 2)
+        val filterPills = PillSegmented(this, ui, listOf("全部", "仅失败", "当前平台")) { index ->
+            diagFilterMode = when (index) {
+                1 -> "failures"
+                2 -> "platform"
+                else -> "all"
+            }
+            renderTrace()
+        }
+        filterRow.addView(filterPills, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        filterRow.addView(PillButton(this, ui, "复制全部", "tonal", 32) { copyAllTrace() }.apply {
+            layoutParams = LinearLayout.LayoutParams(ui.dp(88), ui.dp(36)).apply { marginStart = ui.dp(8) }
+        })
+        diagPage.addView(filterRow, matchWrap())
+
+        diagScroll = ScrollView(this)
+        diagContent = column(this).apply {
+            background = ui.rounded(ui.cardBase, 20)
+            setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
+        }
+        diagScroll.addView(diagContent)
+        diagPage.addView(diagScroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f,
+        ).apply { topMargin = ui.dp(12) })
+
+        // 兼容旧引用：traceView 指向一个隐藏控件，appendTrace 走 traceLines。
+        traceView = UiTokens.textView(this, ui, "", 12f, 18f, ui.textSub, mono = true).apply {
+            visibility = View.GONE
+        }
+        updateDiagPlatformLabel()
+        renderTrace()
+    }
+
+    /** 设置页：本轮只放说明与既有环境信息，不新增功能。 */
+    /**
+     * 设置页：只呈现真实状态与既有动作，不新增虚构开关。
+     * long: 三组——当前解析源（可清空）、运行环境（只读事实）、数据与隐私（可执行动作）。
+     */
+    private fun buildSettingsPage() {
+        settingsPage = ScrollView(this).apply { visibility = View.GONE }
+        val content = column(this).apply { setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(96)) }
+        settingsPage.addView(content)
+        pageHost.addView(settingsPage, android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+        ))
+
+        content.addView(headerBlock(this, ui, "设置", "环境事实与数据清理；不提供虚构开关"))
+
+        // —— 当前解析源 ——
+        content.addView(sectionTitle(this, ui, "当前解析源"))
+        val sourceCard = groupCard(this, ui)
+        settingsSourceRow = ListRow(this, ui, Glyph.FOLDER, "未加载解析源")
+        sourceCard.addView(settingsSourceRow)
+        settingsSourceDetail = ListRow(this, ui, Glyph.CHECK, "SHA-256", subtitle = "尚未加载")
+        sourceCard.addView(settingsSourceDetail.divider())
+        sourceCard.addView(settingsSourceDetail)
+        content.addView(sourceCard, matchWrap())
+
+        val sourceActions = row(this)
+        sourceActions.addView(PillButton(this, ui, "重新加载仓库源", "tonal", 36) {
+            dock.select(0, notify = false)
+            switchPage(0)
+            loadLatestFromRepo()
+        }, weightRow(1f))
+        settingsClearSourceButton = PillButton(this, ui, "清空已加载源", "tonal", 36) {
+            clearLoadedSource()
+        }
+        sourceActions.addView(settingsClearSourceButton, weightRow(1f).apply { marginStart = ui.dp(8) })
+        content.addView(sourceActions, matchWrapM(ui, top = 12))
+
+        // —— 运行环境 ——
+        content.addView(sectionTitle(this, ui, "运行环境"))
+        val envCard = groupCard(this, ui)
+        val versionName = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        }.getOrDefault("")
+        val versionCode = runCatching {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0).versionCode.toString()
+        }.getOrDefault("")
+        envCard.addView(ListRow(this, ui, Glyph.SHIELD, "版本", subtitle = "${versionName.ifBlank { "——" }} (code $versionCode)"))
+        envCard.addView(ListRow(this, ui, Glyph.USER, "包名", subtitle = packageName).let {
+            it.setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(10)); it
+        })
+        envCard.addView(ListRow(this, ui, Glyph.PLAY, "播放内核", subtitle = "Media3 ${androidx.media3.common.MediaLibraryInfo.VERSION}"))
+        envCard.addView(ListRow(this, ui, Glyph.CHECK, "脚本宿主", subtitle = "QuickJS（音流同款 LX 协议）"))
+        envCard.addView(ListRow(this, ui, Glyph.SETTINGS, "系统", subtitle = "Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MODEL}"))
+        content.addView(envCard, matchWrap())
+
+        // —— 外观 ——
+        content.addView(sectionTitle(this, ui, "外观"))
+        val themeCard = groupCard(this, ui)
+        val themeRow = ListRow(this, ui, Glyph.SETTINGS, "主题", subtitle = "当前：${themeStore.label()}")
+        themeCard.addView(themeRow)
+        val themePillsHost = column(this).apply {
+            setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(14))
+        }
+        val themePills = PillSegmented(this, ui, listOf("跟随系统", "浅色", "深色")) { index ->
+            val mode = when (index) {
+                1 -> ThemeStore.MODE_LIGHT
+                2 -> ThemeStore.MODE_DARK
+                else -> ThemeStore.MODE_SYSTEM
+            }
+            applyThemeChange(mode)
+        }
+        themePills.select(
+            when (themeStore.mode()) {
+                ThemeStore.MODE_LIGHT -> 1
+                ThemeStore.MODE_DARK -> 2
+                else -> 0
+            },
+            notify = false,
+        )
+        themePillsHost.addView(themePills, matchWrap())
+        themeCard.addView(themePillsHost)
+        content.addView(themeCard, matchWrap())
+        content.addView(UiTokens.textView(this, ui,
+            "切换后立即重绘；已加载的源、诊断记录与所选曲目会保留。", 13f, 18f, ui.textSub),
+            matchWrapM(ui, top = 10))
+
+        content.addView(UiTokens.textView(this, ui,
+            "玻璃材质默认关闭；本工具只做真机验证，不上传任何解析源或凭据。",
+            13f, 18f, ui.textSub),
+            matchWrapM(ui, top = 12))
+
+        // —— 数据与隐私 ——
+        content.addView(sectionTitle(this, ui, "数据与隐私"))
+        val dataCard = groupCard(this, ui)
+        settingsTraceRow = ListRow(this, ui, Glyph.CHART, "诊断记录", subtitle = "0 条 · 仅内存")
+        dataCard.addView(settingsTraceRow)
+        settingsCookieRow = ListRow(this, ui, Glyph.USER, "Cookie 候选", subtitle = "仅匿名")
+        dataCard.addView(settingsCookieRow.divider())
+        dataCard.addView(settingsCookieRow)
+        content.addView(dataCard, matchWrap())
+
+        val dataActions = row(this)
+        dataActions.addView(PillButton(this, ui, "清空诊断记录", "tonal", 36) {
+            traceLines.clear()
+            renderTrace()
+            refreshSettingsFacts()
+        }, weightRow(1f))
+        dataActions.addView(PillButton(this, ui, "清除网页登录态", "danger", 36) {
+            confirmClearCookies()
+        }, weightRow(1f).apply { marginStart = ui.dp(8) })
+        content.addView(dataActions, matchWrapM(ui, top = 12))
+
+        content.addView(UiTokens.textView(this, ui,
+            "诊断记录只存在当前进程内存，重启即清空；Cookie 只在内存与 WebView 会话中，不写入文件。",
+            13f, 18f, ui.textSub),
+            matchWrapM(ui, top = 12))
+    }
+
+    /** 设置页只读事实刷新：源、日志条数、Cookie 候选数。 */
+    private fun refreshSettingsFacts() {
+        if (!::settingsSourceRow.isInitialized) return
+        val loaded = !loadedSourceText.isNullOrBlank()
+        settingsSourceRow.titleView.text = if (loaded) loadedSourceLabel else "未加载解析源"
+        settingsSourceDetail.setSubtitle(
+            if (loaded) "${loadedSourceSha.take(32)}…  ${loadedSourceText!!.length} B"
+            else "尚未加载"
+        )
+        if (::settingsClearSourceButton.isInitialized) {
+            settingsClearSourceButton.isEnabled = loaded
+            settingsClearSourceButton.alpha = if (loaded) 1f else 0.45f
+        }
+        if (::settingsTraceRow.isInitialized) {
+            settingsTraceRow.setSubtitle(if (traceLines.isEmpty()) "0 条 · 仅内存" else "${traceLines.size} 条 · 仅内存")
+        }
+        if (::settingsCookieRow.isInitialized) {
+            val available = selectedCandidates.count { it.value.isNotBlank() }
+            settingsCookieRow.setSubtitle(if (available > 0) "$available 种候选 · 未选中" else "仅匿名")
+        }
+    }
+
+    /** 清空已加载源：回到"未加载"状态，按钮与概览同步。 */
+    private fun clearLoadedSource() {
+        loadedSourceText = null
+        loadedSourceLabel = ""
+        loadedSourceSha = ""
+        setSourceStatus("未获取", "plain")
+        updateClaimButton()
+        refreshSettingsFacts()
+        Toast.makeText(this, "已清空已加载源", Toast.LENGTH_SHORT).show()
+    }
+
+    /** 登录面板：全屏二级页，打开时隐藏 Dock。 */
+    private fun buildLoginPanel(host: android.widget.FrameLayout) {
+        loginPanel = column(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ui.pageBase)
+            visibility = View.GONE
+        }
+        host.addView(loginPanel, android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+        ))
+
+        val toolbar = row(this).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            minimumHeight = ui.dp(72)
+            setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12))
+        }
+        val closeButton = PillButton(this, ui, "关闭", "tonal", 34) { closeLogin() }
+        closeButton.layoutParams = LinearLayout.LayoutParams(ui.dp(72), ui.dp(40))
+        toolbar.addView(closeButton)
+        loginToolbarTitle = UiTokens.textView(this, ui, "登录", 17f, 22f, ui.textMain, android.graphics.Typeface.BOLD).apply {
+            gravity = android.view.Gravity.CENTER
+        }
+        toolbar.addView(loginToolbarTitle, weightRow(1f))
+        val reloadButton = PillButton(this, ui, "重载", "tonal", 34) { loginWebView.reload() }
+        reloadButton.layoutParams = LinearLayout.LayoutParams(ui.dp(72), ui.dp(40))
+        toolbar.addView(reloadButton)
+        loginPanel.addView(toolbar, matchWrap())
+
+        loginDomain = UiTokens.textView(this, ui, "", 13f, 18f, ui.textSub).apply {
+            gravity = android.view.Gravity.CENTER
+        }
+        loginPanel.addView(loginDomain, matchWrap().apply { topMargin = ui.dp(4) })
+
+        loginPageStatus = UiTokens.textView(this, ui, "正在加载登录页…", 13f, 18f, ui.textSub).apply {
+            gravity = android.view.Gravity.CENTER
+        }
+        loginPanel.addView(loginPageStatus, matchWrap().apply { topMargin = ui.dp(2) })
+
+        qrImage = ImageView(this).apply {
+            visibility = View.GONE
+            contentDescription = "酷狗概念版登录二维码"
+            setBackgroundColor(Color.WHITE)
+        }
+        loginPanel.addView(qrImage, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(260)).apply {
+            topMargin = ui.dp(12)
+        })
+
+        loginWebView = WebView(this).apply {
+            background = ui.rounded(ui.cardBase, 20)
+        }
+        loginPanel.addView(loginWebView, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f,
+        ).apply { marginStart = ui.dp(16); marginEnd = ui.dp(16); topMargin = ui.dp(8); bottomMargin = ui.dp(8) })
+
+        loginActionsBar = row(this).apply {
+            setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16))
+            background = ui.roundedTop(ui.cardBase, 28)
+        }
+        loginActionsBar.addView(PillButton(this, ui, "返回验证页", "tonal", 38) { closeLogin() }, weightRow(1f))
+        loginActionsBar.addView(PillButton(this, ui, "读取 Cookie", "primary", 42) { readCookies() }, weightRow(1f).apply { marginStart = ui.dp(8) })
+        loginPanel.addView(loginActionsBar, matchWrap())
+    }
+
+    /** 高级参数：两列网格里的单格（标签常驻 + 输入框）。 */
+    private fun advancedField(host: LinearLayout, targetRow: LinearLayout, label: String, hint: String, number: Boolean = false): EditText {
+        val cell = column(this)
+        cell.addView(UiTokens.textView(this, ui, label, 13f, 18f, ui.textSub))
+        val input = PillInput(this, ui, hint, 44)
+        if (number) input.field.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        input.field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f)
+        cell.addView(input, matchWrap().apply { topMargin = ui.dp(4) })
+        targetRow.addView(cell, weightRow(1f).apply {
+            if (targetRow.childCount > 0) marginStart = ui.dp(8)
+        })
+        return input.field
+    }
+
+    private fun switchPage(index: Int) {
+        currentPage = index
+        verifyPage.visibility = if (index == 0) View.VISIBLE else View.GONE
+        diagPage.visibility = if (index == 1) View.VISIBLE else View.GONE
+        settingsPage.visibility = if (index == 2) View.VISIBLE else View.GONE
+        if (index == 1) {
+            updateDiagPlatformLabel()
+            renderTrace()
+        }
+        if (index == 2) refreshSettingsFacts()
+    }
+
+    /**
+     * 已加载源与当前平台不匹配时给出明确提示。
+     * long: 不做静默自动替换——加载什么源由使用者决定；但不提示会造成"取址失败却不知为何"。
+     */
+    private fun checkSourceMatchesProvider() {
+        if (!::sourceLine.isInitialized) return
+        val loaded = !loadedSourceText.isNullOrBlank()
+        val provider = currentProvider
+        if (!loaded) {
+            setSourceStatus("未获取", "plain")
+            return
+        }
+        val mismatched = loadedSourceProviderId.isNotEmpty() && loadedSourceProviderId != provider.sourceId
+        if (mismatched) {
+            setSourceStatus("源不匹配（${sourceProviderTitle(loadedSourceProviderId)}的源）", "err")
+        } else {
+            setSourceStatus(loadedSourceLabel.substringAfterLast('/'), "ok")
+        }
+    }
+
+    private fun sourceProviderTitle(sourceId: String): String =
+        Providers.all.firstOrNull { it.sourceId == sourceId }?.title ?: sourceId
+
+    /**
+     * 平台切换：先把当前平台的状态存起来，再恢复目标平台自己的状态。
+     *
+     * long: 各平台内容互相独立——源、登录态候选、选中曲目、解析结果都不共享；
+     * 切回来就是该平台上次的样子，不会把酷我的源带到网易云上。
+     */
+    private fun switchProvider(newIndex: Int) {
+        // 1) 先存旧平台
+        val previousId = savingProviderId
+        if (previousId.isNotEmpty() && previousId != currentProvider.sourceId) {
+            persistState(previousId)
+        }
+        savingProviderId = currentProvider.sourceId
+
+        // 2) 按新平台重建依赖控件（不重置选择）
+        refreshProviderControls()
+
+        // 3) 再用该平台自己的状态覆盖选择/曲目/源
+        restoreState(currentProvider.sourceId)
+
+        // 4) 让界面反映恢复后的状态
+        refreshCookieCandidates(currentProvider.sourceId)
+        refreshSourceReadiness()
+        checkSourceMatchesProvider()
+        renderRestoredTrack()
+        updateDiagPlatformLabel()
+    }
+
+    /** 恢复该平台上次选中的曲目，并回填到高级参数字段。 */
+    private fun renderRestoredTrack() {
+        val track = selectedTrack
+        renderTrackResults(emptyList())
+        if (track == null) {
+            if (::searchStatus.isInitialized) searchStatus.text = "先搜索并选歌，或展开高级参数手动填写。"
+            return
+        }
+        titleField.setText(track.name)
+        singerField.setText(track.singer)
+        durationField.setText(track.seconds.toString())
+        songIdField.setText(track.info.optString("songmid"))
+        hashField.setText(track.info.optString("hash"))
+        albumIdField.setText(track.info.optString("albumId"))
+        contentIdField.setText(track.info.optString("contentId"))
+        copyrightIdField.setText(track.info.optString("copyrightId"))
+        if (::searchStatus.isInitialized) searchStatus.text = "已选：$track"
+    }
+
+    /** 把当前界面上的内容写回指定平台的状态槽。 */
+    private fun persistState(providerId: String) {
+        val state = stateOf(providerId)
+        state.cookieIndex = cookieIndex
+        state.candidates = selectedCandidates
+        state.sourceText = loadedSourceText
+        state.sourceLabel = loadedSourceLabel
+        state.sourceSha = loadedSourceSha
+        state.track = selectedTrack
+        state.qualityIndex = qualityIndex
+        state.resolvedUrl = lastResolvedUrl
+        state.searchKeyword = if (::keywordField.isInitialized) keywordField.text.toString() else ""
+    }
+
+    /** 从状态槽恢复界面；没有记录时给该平台一个干净初始态。 */
+    private fun restoreState(providerId: String) {
+        val state = stateOf(providerId)
+        loadedSourceText = state.sourceText
+        loadedSourceLabel = state.sourceLabel
+        loadedSourceSha = state.sourceSha
+        loadedSourceProviderId = if (state.sourceText != null) providerId else ""
+        selectedTrack = state.track
+        lastResolvedUrl = state.resolvedUrl
+        selectedCandidates = state.candidates
+            ?: providerCookies[providerId]
+            ?: listOf(CookieCandidate("匿名（不带 Cookie）", "", ""))
+        cookieIndex = state.cookieIndex.coerceIn(0, (selectedCandidates.size - 1).coerceAtLeast(0))
+        if (::keywordField.isInitialized) keywordField.setText(state.searchKeyword)
+    }
+
+    /**
+     * 已加载源与当前平台不匹配时给出明确提示。
+     * long: 不做静默自动替换——加载什么源由使用者决定；但不提示会造成"取址失败却不知为何"。
+     */
+    /**
+     * 解析源结果：只写一行。
+     *
+     * long: 未取到显示"未获取"，取到后显示脚本名；SHA-256、体积、镜像名等调试信息不再上屏，
+     * 需要时看诊断页。
+     */
+    private fun setSourceStatus(message: String, tone: String) {
+        if (!::sourceLine.isInitialized) return
+        sourceLine.text = message
+        sourceLine.setTextColor(
+            when (tone) {
+                "ok" -> ui.ok
+                "err" -> ui.err
+                "loading" -> ui.textSub
+                else -> ui.textSub
+            }
+        )
+        sourceLine.setOnLongClickListener {
+            copyToClipboard(message, "已复制")
+            true
+        }
+    }
+
+    /**
+     * 已加载源与当前平台不匹配时给出明确提示。
+     * long: 不做静默自动替换——加载什么源由使用者决定；但不提示会造成"取址失败却不知为何"。
+     */
+
+    /** 诊断页标注当前平台，切平台时同步。 */
+    private fun updateDiagPlatformLabel() {
+        if (!::diagPlatformLine.isInitialized) return
+        diagPlatformLine.text = "当前平台：${currentProvider.title}"
+    }
+
+    /** 诊断日志渲染：支持仅失败筛选与跟随末尾。 */
+    private fun renderTrace() {
+        if (!::diagContent.isInitialized) return
+        diagContent.removeAllViews()
+        val providerTitle = currentProvider.title
+        val visible = when (diagFilterMode) {
+            "failures" -> traceLines.filter { it.tone == "err" }
+            "platform" -> traceLines.filter { it.platform.isEmpty() || it.platform == providerTitle }
+            else -> traceLines
+        }
+        if (visible.isEmpty()) {
+            val (title, message) = when (diagFilterMode) {
+                "failures" -> "没有失败记录" to "当前筛选下没有失败的请求。"
+                "platform" -> "$providerTitle 还没有记录" to "切换平台后产生的请求会显示在这里。"
+                else -> "还没有请求记录" to "加载源并点一次取址，这里会显示每条请求与结果。"
+            }
+            diagContent.addView(emptyState(this, ui, Glyph.CHART, title, message, "回到验证页") {
+                dock.select(0, notify = false)
+                switchPage(0)
+            })
+            return
+        }
+        visible.forEach { trace ->
+            // long: 平台筛选下不再重复平台名；"全部"模式给带平台的条目加前缀便于区分。
+            val prefix = if (diagFilterMode == "all" && trace.platform.isNotEmpty() && trace.platform != providerTitle) {
+                "[${trace.platform}] "
+            } else ""
+            diagContent.addView(logRow(this, ui, "• $prefix${trace.message}", trace.tone), matchWrap())
+        }
+        if (diagFollowTail) {
+            diagScroll.post { diagScroll.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
+    private fun copyAllTrace() {
+        val text = traceLines.joinToString("\n") { "• ${it.message}" }
+        if (text.isBlank()) {
+            Toast.makeText(this, "还没有可复制的记录", Toast.LENGTH_SHORT).show()
+            return
+        }
+        copyToClipboard(text, "已复制全部诊断记录")
+    }
+
+    private fun copyResolvedUrl() {
+        val url = lastResolvedUrl
+        if (url.isNullOrBlank()) {
+            Toast.makeText(this, "还没有解析结果", Toast.LENGTH_SHORT).show()
+            return
+        }
+        copyToClipboard(url, "已复制播放地址")
     }
 
     private fun configureRunnerWebView() {
@@ -431,9 +1127,11 @@ class MainActivity : ComponentActivity() {
                             else -> "空闲"
                         }
                         playbackStatus.text = state
+                        syncPlaybackControls()
                     }
 
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        syncPlaybackControls()
                         if (isPlaying) watchPlayback(instance)
                     }
 
@@ -457,9 +1155,17 @@ class MainActivity : ComponentActivity() {
         playingProvider = null
         playbackRejected = false
         playbackStatus.text = "播放器尚未开始"
-        val qualityAdapter = adapter(provider.qualities)
-        qualitySpinner.adapter = qualityAdapter
-        qualitySpinner.setSelection(0)
+        if (::urlCard.isInitialized) urlCard.visibility = View.GONE
+        if (::actionErrorView.isInitialized) actionErrorView.visibility = View.GONE
+        if (::pillProgress.isInitialized) {
+            pillProgress.setIndeterminate(false)
+            pillProgress.setProgress(0f)
+        }
+        if (::progressTime.isInitialized) progressTime.text = "0:00 / 0:00"
+        if (::trackResultHost.isInitialized) trackResultHost.removeAllViews()
+        qualityOptions = provider.qualities
+        qualityIndex = 0
+        qualityPills.setOptions(qualityOptions)
         songIdField.hint = provider.idLabel
         setFieldVisible(hashField, provider.sourceId == "kg")
         setFieldVisible(albumIdField, provider.sourceId == "kg")
@@ -467,40 +1173,128 @@ class MainActivity : ComponentActivity() {
         setFieldVisible(copyrightIdField, provider.sourceId == "mg")
         selectedTrack = null
         listOf(titleField, singerField, durationField, songIdField, hashField, albumIdField, contentIdField, copyrightIdField).forEach { it.setText("") }
-        searchStatus.text = "在${provider.title}搜索并选择要验证的歌曲。"
+
         lastResolvedUrl = null
         resolvedUrlView.text = "尚未解析 URL"
         refreshCookieCandidates(provider.sourceId)
     }
 
-    private fun refreshCookieCandidates(sourceId: String) {
+    /**
+     * 重建 Cookie 候选。
+     *
+     * long: 默认保留当前选择——平台切换、重读 Cookie 都不该把用户选好的候选退回匿名
+     * （"切回来变匿名"就是这个原因）。只有明确需要回到匿名时才传 resetSelection=true。
+     */
+    private fun refreshCookieCandidates(sourceId: String, resetSelection: Boolean = false) {
         selectedCandidates = providerCookies[sourceId] ?: listOf(CookieCandidate("匿名（不带 Cookie）", "", ""))
-        cookieSpinner.adapter = adapter(selectedCandidates.map { it.label })
-        // long: 每轮默认匿名；账号 Cookie 需要使用者在候选列表中主动选择，避免无意带登录态测试。
-        cookieSpinner.setSelection(0)
-        val available = selectedCandidates.count { it.value.isNotBlank() }
-        loginStatus.text = if (available > 0) "内存中有 $available 种 Cookie 候选；不会显示或写入日志。" else "未读取登录态；可先测试匿名解析。"
+        if (resetSelection) cookieIndex = 0
+        cookieIndex = cookieIndex.coerceIn(0, (selectedCandidates.size - 1).coerceAtLeast(0))
+
+        // 候选按钮组：匿名 + 各域，横向可滚动
+        if (::cookiePillHost.isInitialized) {
+            cookiePillHost.removeAllViews()
+            cookiePills = PillScroller(this, ui, selectedCandidates.map { shortenCookieLabel(it.label) }) { index ->
+                cookieIndex = index
+                markCookieSelection()
+                updateCopyButtons()
+                updateClaimButton()
+            }
+            cookiePills.select(cookieIndex, notify = false)
+            cookiePillHost.addView(cookiePills, matchWrap())
+        }
+        markCookieSelection()
         updateCopyButtons()
+        refreshSettingsFacts()
     }
 
     // long: 是否需要账号由源自己判定（有的源从配置项取 uid，不依赖 Cookie），
     // 因此这里只要求已加载解析源；缺凭据时由源返回明确错误，不用界面猜。
+    /**
+     * 源就绪联动：没加载解析源时，搜索与取址都不该可用。
+     *
+     * long: 之前只有取址会在点击后抛错，搜索仍会照常发网络请求；
+     * 这里把"没源"变成一个明确的界面状态：输入框、搜索、取址一并置灰并给出原因。
+     */
+    private fun refreshSourceReadiness() {
+        val ready = !loadedSourceText.isNullOrBlank()
+        if (::searchInputRef.isInitialized) {
+            searchInputRef.field.isEnabled = ready
+            searchInputRef.field.alpha = if (ready) 1f else 0.5f
+        }
+        if (::searchButton.isInitialized) {
+            searchButton.isEnabled = ready && !busy
+            searchButton.alpha = if (searchButton.isEnabled) 1f else 0.45f
+        }
+        if (::primaryActionButton.isInitialized) {
+            primaryActionButton.isEnabled = ready && !busy
+            primaryActionButton.alpha = if (primaryActionButton.isEnabled) 1f else 0.45f
+        }
+        if (::searchStatus.isInitialized) {
+            searchStatus.text = if (ready) {
+                "先搜索并选歌，或展开高级参数手动填写。"
+            } else {
+                "请先在上方加载解析源，之后才能搜索与取址。"
+            }
+        }
+        if (::claimButton.isInitialized) {
+            claimButton.isEnabled = ready && !busy
+            claimButton.alpha = if (claimButton.isEnabled) 1f else 0.45f
+        }
+    }
+
     private fun updateClaimButton() {
+        // long: 界面尚未构建完（如启动阶段）时静默跳过，避免 lateinit 崩溃。
+        if (!::claimButton.isInitialized) return
         claimButton.isEnabled = !busy && !loadedSourceText.isNullOrBlank()
+        claimButton.alpha = if (claimButton.isEnabled) 1f else 0.45f
     }
 
     private fun updateCopyButtons() {
-        if (!::copyWebConfigButton.isInitialized || !::copyKugouConfigButton.isInitialized) return
-        val selected = selectedCandidates.getOrNull(cookieSpinner.selectedItemPosition)?.value.orEmpty()
+        if (!::copyConfigButton.isInitialized) return
+        val selected = selectedCookieValue
         val canCopy = !busy && selected.isNotBlank()
-        copyWebConfigButton.isEnabled = canCopy && currentProvider.sourceId != "kg"
-        copyKugouConfigButton.isEnabled = canCopy && currentProvider.sourceId == "kg"
+        // long: 复制目标由当前平台决定，只显示一个按钮，不再并列两个无关入口。
+        copyConfigButton.text = "复制"
+        copyConfigButton.isEnabled = canCopy
+        copyConfigButton.alpha = if (canCopy) 1f else 0.45f
+    }
+
+    /**
+     * 选中态由 PillScroller 自己渲染。
+     *
+     * long: 这一块刻意不再追加说明文案——只留按钮与候选，状态看选中项即可。
+     */
+    private fun markCookieSelection() {
+        updateCopyButtons()
+    }
+
+    /** 候选变化后重建按钮组。 */
+    private fun refreshCookiePills() {
+        if (!::cookiePillHost.isInitialized) return
+        cookiePillHost.removeAllViews()
+        val labels = selectedCandidates.map { shortenCookieLabel(it.label) }
+        cookiePills = PillScroller(this, ui, labels) { index ->
+            cookieIndex = index
+            markCookieSelection()
+            updateCopyButtons()
+            updateClaimButton()
+            }
+        cookiePills.select(cookieIndex.coerceIn(0, (selectedCandidates.size - 1).coerceAtLeast(0)), notify = false)
+        cookiePillHost.addView(cookiePills, matchWrap())
+        markCookieSelection()
+    }
+
+    /** 候选标签过长时截断括号内容，保证按钮组不撑爆一行。 */
+    private fun shortenCookieLabel(label: String): String = when {
+        label.length <= 14 -> label
+        label.contains("（") -> label.substringBefore("（") + "（" + label.substringAfter("（").take(3) + "）"
+        else -> label.take(13) + "…"
     }
 
     private fun copySourceConfig(kugou: Boolean) {
         if (busy) return
         val provider = currentProvider
-        val selected = selectedCandidates.getOrNull(cookieSpinner.selectedItemPosition)?.value.orEmpty()
+        val selected = selectedCookieValue
         val exported = try {
             require(kugou == (provider.sourceId == "kg")) { "请切换到对应平台后复制配置" }
             if (kugou) SourceConfigExport.kugou(selected) else SourceConfigExport.web(provider.sourceId, selected)
@@ -524,7 +1318,10 @@ class MainActivity : ComponentActivity() {
     private fun openLogin() {
         if (busy) return
         val provider = currentProvider
-        mainPanel.visibility = View.GONE
+        // long: 二级全屏页隐藏 Dock，避免底部导航抢占 WebView 的手势与空间。
+        pageHost.visibility = View.GONE
+        dockSlot.visibility = View.GONE
+        loginToolbarTitle.text = "登录 ${provider.title}"
         loginPanel.visibility = View.VISIBLE
         loginWebView.visibility = View.VISIBLE
         qrImage.visibility = View.GONE
@@ -544,7 +1341,8 @@ class MainActivity : ComponentActivity() {
         activeQrSession = null
         loginWebView.stopLoading()
         loginPanel.visibility = View.GONE
-        mainPanel.visibility = View.VISIBLE
+        pageHost.visibility = View.VISIBLE
+        dockSlot.visibility = View.VISIBLE
         refreshCookieCandidates(currentProvider.sourceId)
     }
 
@@ -577,14 +1375,21 @@ class MainActivity : ComponentActivity() {
         if (provider.sourceId == "kg" && previous != null && seen.add(previous.value)) candidates += previous
         providerCookies[provider.sourceId] = candidates
         refreshCookieCandidates(provider.sourceId)
+        // long: 刚读完 Cookie 就自动选中第一个非匿名候选——用户点「登录并读取」的意图
+        // 就是要用登录态；停在匿名会让取址继续 status=2 却看不出原因。
+        val firstReal = candidates.indexOfFirst { it.value.isNotBlank() }
+        if (firstReal > 0) {
+            cookieIndex = firstReal
+            refreshCookieCandidates(provider.sourceId)
+        }
         if (candidates.count { it.value.isNotBlank() } == 0) {
             setAuthStatus("当前登录页在目标 API 域没有可读 Cookie；可切换到网页登录域候选或继续测匿名。")
         } else {
             setAuthStatus("读取到 ${candidates.count { it.value.isNotBlank() }} 种 Cookie 候选；值只在内存中，不显示、不落盘。")
         }
-        loginPageStatus.text = loginStatus.text
-        if (loginPanel.visibility == View.VISIBLE) {
-            Toast.makeText(this, loginStatus.text, Toast.LENGTH_LONG).show()
+        // long: 结果提示只走登录面板的状态行与 Toast，不再写验证页（那里已无文案区）。
+        if (loginPanel.visibility == View.VISIBLE && ::loginPageStatus.isInitialized) {
+            Toast.makeText(this, loginPageStatus.text, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -650,8 +1455,8 @@ class MainActivity : ComponentActivity() {
     private fun runSourceTest() {
         if (busy) return
         val provider = currentProvider
-        val selectedCookie = selectedCandidates.getOrNull(cookieSpinner.selectedItemPosition)?.value.orEmpty()
-        val quality = qualitySpinner.selectedItem?.toString().orEmpty()
+        val selectedCookie = selectedCookieValue
+        val quality = currentQuality
         var activeRequestId: Long? = null
         lifecycleScope.launch {
             try {
@@ -662,7 +1467,7 @@ class MainActivity : ComponentActivity() {
                 player?.stop()
                 player?.clearMediaItems()
                 playbackRejected = false
-                traceView.text = ""
+                traceLines.clear()
                 appendTrace("开始 ${provider.title} · $quality · Cookie=${if (selectedCookie.isBlank()) "匿名" else "已配置候选"}")
                 if (provider.sourceId == "mg") {
                     val music = buildPayload(provider, quality).getJSONObject("info").getJSONObject("musicInfo")
@@ -688,15 +1493,20 @@ class MainActivity : ComponentActivity() {
                 val url = result.optString("url")
                 require(url.startsWith("https://") || url.startsWith("http://")) { "解析脚本没有返回 HTTP(S) 播放地址" }
                 lastResolvedUrl = url
-                resolvedUrlView.text = "已解析：${safeUrl(url)}"
+                urlCard.visibility = View.VISIBLE
+                resolvedUrlView.text = safeUrl(url)
+                actionErrorView.visibility = View.GONE
                 appendTrace("播放 URL 已返回：${safeUrl(url)}")
                 startPlayback(url)
             } catch (error: Throwable) {
                 if (error is CancellationException && error !is kotlinx.coroutines.TimeoutCancellationException) throw error
-                appendTrace("${provider.title} 验证失败：${safeMessage(error.message)}")
-                resolvedUrlView.text = "未取得可播放 URL"
-                playbackStatus.text = "解析失败或尚未开始播放"
-                Toast.makeText(this@MainActivity, safeMessage(error.message), Toast.LENGTH_LONG).show()
+                val reason = safeMessage(error.message)
+                appendTrace("${provider.title} 验证失败：$reason")
+                urlCard.visibility = View.GONE
+                playbackStatus.text = "解析失败"
+                // long: 错误就地显示在操作区下方，保留输入与已选曲目；不再用 Toast 一闪而过。
+                actionErrorView.text = "取址失败：$reason"
+                actionErrorView.visibility = View.VISIBLE
             } finally {
                 activeRequestId?.let(requestWaiters::remove)
                 setBusy(false)
@@ -705,67 +1515,45 @@ class MainActivity : ComponentActivity() {
     }
 
     // ---- 解析源加载（URL / 文件 / 仓库最新）----
-    private val repoBase = "https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/"
+    private val repoRaw = "https://raw.githubusercontent.com/lonnnnnng/yinliu-sources/main/sources/"
+    // long: raw.githubusercontent 在国内经常 reset/超时；默认走 gh-proxy 加速，
+    // 失败再依次回退 jsDelivr 与官方直连，避免"点了没反应只能反复重试"。
+    private val repoMirrors: List<Pair<String, String>> = listOf(
+        "gh-proxy" to "https://gh-proxy.com/",
+        "jsDelivr" to "https://cdn.jsdelivr.net/gh/lonnnnnng/yinliu-sources@main/sources/",
+        "官方直连" to repoRaw,
+    )
+
+    /** 把文件名拼成指定镜像的可下载地址。 */
+    private fun mirrorUrl(mirrorPrefix: String, file: String): String =
+        if (mirrorPrefix.contains("jsdelivr")) mirrorPrefix + file else mirrorPrefix + repoRaw + file
     private val defaultRepoFiles = mapOf("wy" to "netease.js", "kg" to "kugou-concept.js",
         "kw" to "kuwo.js", "tx" to "qqmusic.js", "mg" to "migu.js")
-
-    private val pickSourceFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri == null) return@registerForActivityResult
-        lifecycleScope.launch {
-            try {
-                val text = withContext(Dispatchers.IO) { contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }
-                    ?: error("无法读取所选文件")
-                val name = queryDisplayName(uri) ?: "本地文件"
-                loadSourceText(text, "文件：$name")
-            } catch (error: Throwable) {
-                if (error is CancellationException) throw error
-                sourceStatus.text = "文件加载失败：${safeMessage(error.message)}"
-            }
-        }
-    }
-
-    private fun pickSourceFile() {
-        // long: 系统文件选择器按 MIME 过滤，Android 常把 .js 归为 application/octet-stream
-        // 或干脆识别不出类型，导致用 application/javascript 打开时"下载"目录显示为空。
-        // 这里直接用 */* 打开，选中后再由加载流程校验内容。
-        try { pickSourceFile.launch("*/*") }
-        catch (_: Throwable) { pickSourceFile.launch("application/javascript") }
-    }
-
-    private fun loadSourceFromUrl() {
-        val input = sourceUrlField.text.toString().trim()
-        val url = input.ifBlank { repoBase + (defaultRepoFiles[currentProvider.sourceId] ?: "netease.js") }
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            sourceStatus.text = "URL 必须是 http/https"
-            return
-        }
-        lifecycleScope.launch {
-            try {
-                sourceStatus.text = "正在下载…"
-                val text = withContext(Dispatchers.IO) { downloadSource(url) }
-                loadSourceText(text, "URL：${url.take(96)}")
-            } catch (error: Throwable) {
-                if (error is CancellationException) throw error
-                sourceStatus.text = "URL 加载失败：${safeMessage(error.message)}"
-            }
-        }
-    }
 
     // long: 一键取仓库最新源：直接拼接当前平台的 raw 地址，避免手输。
     private fun loadLatestFromRepo() {
         val file = defaultRepoFiles[currentProvider.sourceId]
-        if (file == null) { sourceStatus.text = "当前平台没有对应的仓库源"; return }
-        val url = repoBase + file
-        sourceUrlField.setText(url)
+        if (file == null) {
+            setSourceStatus("该平台暂无仓库源", "err")
+            return
+        }
         lifecycleScope.launch {
-            try {
-                sourceStatus.text = "正在获取仓库最新源…"
-                val text = withContext(Dispatchers.IO) { downloadSource(url) }
-                loadSourceText(text, "仓库：$file")
-            } catch (error: Throwable) {
-                if (error is CancellationException) throw error
-                sourceStatus.text = "获取仓库源失败：${safeMessage(error.message)}"
+            val failures = mutableListOf<String>()
+            for ((name, prefix) in repoMirrors) {
+                val url = mirrorUrl(prefix, file)
+                try {
+                    setSourceStatus("获取中…", "loading")
+                    val text = withContext(Dispatchers.IO) { downloadSource(url) }
+                    loadSourceText(text, file)
+                    return@launch
+                } catch (error: Throwable) {
+                    if (error is CancellationException) throw error
+                    val reason = safeMessage(error.message)
+                    failures += "$name: $reason"
+                    appendTrace("$name 拉取失败：$reason，尝试下一条线路")
+                }
             }
+            setSourceStatus("获取失败", "err")
         }
     }
 
@@ -799,13 +1587,16 @@ class MainActivity : ComponentActivity() {
                 loadedSourceText = text
                 loadedSourceLabel = label
                 loadedSourceSha = sha256(text)
-                sourceStatus.text = "已加载 $label\nSHA-256 ${loadedSourceSha.take(16)}…  长度 ${text.length} 字节"
+                loadedSourceProviderId = currentProvider.sourceId
+                setSourceStatus(label.substringAfterLast('/'), "ok")
+                refreshSourceReadiness()
+                        refreshSettingsFacts()
                 appendTrace("解析源已加载：$label（SHA-256 ${loadedSourceSha.take(16)}）")
                 // long: 领取按钮的可用性取决于"是否已加载源"，加载成功后要立即刷新。
                 updateClaimButton()
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
-                sourceStatus.text = "加载失败：${safeMessage(error.message)}"
+                setSourceStatus("加载失败：${safeMessage(error.message)}", "err")
             }
         }
     }
@@ -828,7 +1619,7 @@ class MainActivity : ComponentActivity() {
         val provider = currentProvider
         // long: 不再要求"必须选了非匿名 Cookie"——有的源从配置项取账号标识。
         // 缺凭据时由源返回明确错误，界面不替它猜。
-        val selectedCookie = selectedCandidates.getOrNull(cookieSpinner.selectedItemPosition)?.value.orEmpty()
+        val selectedCookie = selectedCookieValue
         lifecycleScope.launch {
             try {
                 setBusy(true)
@@ -861,18 +1652,37 @@ class MainActivity : ComponentActivity() {
 
     // long: 播放与领取都先确保用户已加载源；未加载时明确报错，不回退到任何内置脚本。
     private suspend fun ensureSourceLoaded(provider: Provider) {
-        if (loadedSourceText.isNullOrBlank()) error("尚未加载解析源；请先点「URL 加载」「文件加载」或「获取仓库最新源」")
+        if (loadedSourceText.isNullOrBlank()) {
+            error("尚未加载解析源；请先点「获取仓库最新源」加载 ${currentProvider.title} 的源")
+        }
     }
 
     private suspend fun loadScript(provider: Provider): JSONObject {
         ensureSourceLoaded(provider)
         initWaiter = CompletableDeferred()
+        scriptError = null
         runnerWebView.evaluateJavascript("window.__lx_reset__();", null)
         // long: 把已加载的脚本文本注入 runner 执行；label 只用于 sourceURL 与诊断，不含凭据。
         val text = JSONObject.quote(loadedSourceText!!)
         val label = JSONObject.quote(loadedSourceLabel)
-        runnerWebView.evaluateJavascript("window.__lx_load_source__($text,$label);", null)
-        return withTimeout(15_000) { initWaiter!!.await() }.also { initWaiter = null }
+        // long: 注入的 Promise 要接住 reject —— 脚本抛错时以前只会表现为"15 秒超时"，
+        // 看不出真实原因；这里把错误原因转到 scriptError，再原样抛给界面。
+        runnerWebView.evaluateJavascript(
+            "window.__lx_load_source__($text,$label)" +
+                ".catch(function(e){window.NativeBridge.scriptError(String(e && e.message || e));});",
+            null,
+        )
+        return try {
+            withTimeout(15_000) { initWaiter!!.await() }
+        } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
+            val detail = scriptError
+            throw IllegalStateException(
+                if (detail != null) "脚本执行失败：$detail（未发出 inited）"
+                else "脚本 15 秒内没有发出 inited；可能是脚本在初始化阶段卡住或抛错",
+            )
+        } finally {
+            initWaiter = null
+        }
     }
 
     private suspend fun configureScript(provider: Provider, cookie: String) {
@@ -914,6 +1724,9 @@ class MainActivity : ComponentActivity() {
 
     private fun startPlayback(url: String) {
         playingProvider = currentProvider
+        // 新地址进来先清空进度与控制态，避免沿用上一条的残留
+        if (::pillProgress.isInitialized) pillProgress.setProgress(0f)
+        if (::progressTime.isInitialized) progressTime.text = "0:00 / 0:00"
         playbackRejected = false
         playingTrackDuration = durationField.text.toString().toLongOrNull() ?: 0
         initializePlayer()
@@ -928,6 +1741,50 @@ class MainActivity : ComponentActivity() {
         watchPlayback(instance)
     }
 
+    /** 暂停 / 继续；按钮文案与可用性跟随播放器真实状态。 */
+    private fun togglePlayPause() {
+        val instance = player ?: return
+        if (instance.playbackState == Player.STATE_IDLE) {
+            Toast.makeText(this, "还没有开始播放", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (instance.isPlaying) {
+            instance.pause()
+        } else {
+            instance.play()
+        }
+        syncPlaybackControls()
+    }
+
+    /** 回到开头并继续播放；未加载媒体时提示而不是静默失败。 */
+    private fun restartPlayback() {
+        val instance = player ?: return
+        if (instance.mediaItemCount == 0) {
+            Toast.makeText(this, "还没有解析出可播放地址", Toast.LENGTH_SHORT).show()
+            return
+        }
+        instance.seekTo(0)
+        instance.play()
+        if (::pillProgress.isInitialized) pillProgress.setProgress(0f)
+        if (::progressTime.isInitialized) progressTime.text = "0:00 / " + clockOf(instance.duration.coerceAtLeast(0))
+        syncPlaybackControls()
+    }
+
+    /** 按钮文案/可用性同步；两枚控制按钮在没有媒体时置灰。 */
+    private fun syncPlaybackControls() {
+        val instance = player
+        val hasMedia = instance != null && instance.mediaItemCount > 0
+        if (::playPauseButton.isInitialized) {
+            playPauseButton.text = if (instance?.isPlaying == true) "暂停" else "继续"
+            playPauseButton.isEnabled = hasMedia
+            playPauseButton.alpha = if (hasMedia) 1f else 0.45f
+        }
+        if (::restartButton.isInitialized) {
+            restartButton.isEnabled = hasMedia
+            restartButton.alpha = if (hasMedia) 1f else 0.45f
+        }
+    }
+
     private fun watchPlayback(instance: ExoPlayer) {
         progressWatcher?.let(mainHandler::removeCallbacks)
         var lastReported = -1L
@@ -938,14 +1795,23 @@ class MainActivity : ComponentActivity() {
                     val position = instance.currentPosition
                     val duration = instance.duration.takeIf { it > 0 }?.div(1000) ?: 0
                     val short = duration > 0 && playingTrackDuration > duration + 5
-                    // long: 进度条按千分比映射，时长为 0（尚未就绪）时保持 0，避免除零。
-                    if (duration > 0) {
-                        progressBar.progress = ((position / 1000f) / duration * 1000).toInt().coerceIn(0, 1000)
-                    } else {
-                        progressBar.progress = 0
+                    // long: 进度只由 pillProgress 承载；访问它前必须查初始化，
+                    // 否则界面重建期间定时器仍可能在跑（曾因此崩溃）。
+                    if (::pillProgress.isInitialized) {
+                        if (duration > 0) {
+                            pillProgress.setProgress((position / 1000f) / duration)
+                        } else {
+                            // 只有还在缓冲时才用不确定进度；其它情况保持静止，避免持续重绘。
+                            pillProgress.setIndeterminate(instance.playbackState == Player.STATE_BUFFERING)
+                        }
                     }
-                    progressTime.text = clockOf(position) + " / " + clockOf(duration * 1000L)
-                    playbackStatus.text = "正在播放 ${position / 1000}s / ${duration}s" + if (short) " · 时长不足，疑似试听" else " · 完整曲需播至结尾验收"
+                    if (::progressTime.isInitialized) {
+                        progressTime.text = clockOf(position) + " / " + clockOf(duration * 1000L)
+                    }
+                    if (::playbackStatus.isInitialized) {
+                        playbackStatus.text = "正在播放 ${position / 1000}s / ${duration}s" +
+                            if (short) " · 时长不足，疑似试听" else " · 完整曲需播至结尾验收"
+                    }
                     if (position / 1000 >= 3 && position / 10000 > lastReported) {
                         lastReported = position / 10000
                         appendTrace("${playingProvider?.title} · PLAYING · ${position / 1000}s / ${duration}s" + if (short) " · 疑似试听" else "")
@@ -1010,25 +1876,33 @@ class MainActivity : ComponentActivity() {
     private fun setBusy(busy: Boolean) {
         this.busy = busy
         runOnUiThread {
-            providerSpinner.isEnabled = !busy
-            qualitySpinner.isEnabled = !busy
-            cookieSpinner.isEnabled = !busy
+            providerTabs.isEnabled = !busy
+            qualityPills.isEnabled = !busy
+            if (::cookiePillHost.isInitialized) cookiePillHost.isEnabled = !busy
             actionButtons.forEach { it.isEnabled = !busy }
+            if (::actionErrorView.isInitialized && busy) {
+                actionErrorView.visibility = View.GONE
+            }
             updateCopyButtons()
             updateClaimButton()
+            refreshSourceReadiness()
         }
     }
 
     private fun setAuthStatus(text: String) {
-        loginStatus.text = text
         if (::loginPageStatus.isInitialized) loginPageStatus.text = text
     }
 
     private fun searchTracks() {
         if (busy) return
+        // long: 兜底校验——按钮虽已置灰，键盘回车等入口仍可能触发。
+        if (loadedSourceText.isNullOrBlank()) {
+            searchStatus.text = "请先加载解析源，再搜索曲目。"
+            return
+        }
         val provider = currentProvider
         val query = keywordField.text.toString().trim()
-        val cookie = selectedCandidates.getOrNull(cookieSpinner.selectedItemPosition)?.value.orEmpty()
+        val cookie = selectedCookieValue
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(keywordField.windowToken, 0)
         lifecycleScope.launch {
             setBusy(true)
@@ -1036,12 +1910,11 @@ class MainActivity : ComponentActivity() {
             try {
                 val tracks = withContext(Dispatchers.IO) { TrackSearch(::appendTrace).search(provider, query, cookie) }
                 if (tracks.isEmpty()) {
-                    searchStatus.text = "未找到歌曲，请更换关键词。"
+                    searchStatus.text = "没有匹配到歌曲，换个关键词或手动填高级参数。"
+                    renderTrackResults(emptyList())
                 } else {
-                    searchStatus.text = "找到 ${tracks.size} 首，请选择歌曲。"
-                    AlertDialog.Builder(this@MainActivity).setTitle("选择测试歌曲 · ${provider.title}")
-                        .setItems(tracks.map { it.toString() }.toTypedArray()) { _, index -> chooseTrack(tracks[index]) }
-                        .setNegativeButton("取消", null).show()
+                    searchStatus.text = "找到 ${tracks.size} 首，点选其一即可。"
+                    renderTrackResults(tracks)
                 }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
@@ -1051,9 +1924,48 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** 曲目区渲染：有搜索结果就列行，选中后就显示已选卡。 */
+    private fun renderTrackResults(tracks: List<TestTrack>) {
+        if (!::trackResultHost.isInitialized) return
+        trackResultHost.removeAllViews()
+        val chosen = selectedTrack
+        if (tracks.isEmpty() && chosen == null) return
+        if (tracks.isEmpty() && chosen != null) {
+            val card = column(this).apply {
+                background = ui.rounded(ui.blockBase, 20)
+                setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
+            }
+            val topRow = row(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+            topRow.addView(UiTokens.textView(this, ui, chosen.name, 17f, 22f, ui.textMain, android.graphics.Typeface.BOLD), weightRow(1f))
+            topRow.addView(UiTokens.textView(this, ui, "更换", 13f, 18f, ui.accentText).apply {
+                background = ui.pill(ui.accentBg)
+                setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6))
+                isClickable = true
+                setOnClickListener { selectedTrack = null; renderTrackResults(emptyList()); searchStatus.text = "已清空所选曲目。" }
+            })
+            card.addView(topRow, matchWrap())
+            card.addView(UiTokens.textView(this, ui,
+                "${chosen.singer} · ${chosen.seconds / 60}:${(chosen.seconds % 60).toString().padStart(2, '0')}",
+                15f, 20f, ui.textSub), matchWrap().apply { topMargin = ui.dp(2) })
+            trackResultHost.addView(card, matchWrap())
+            return
+        }
+        val group = groupCard(this, ui)
+        tracks.forEachIndexed { index, track ->
+            val rowView = ListRow(this, ui, Glyph.PLAY, track.name,
+                "${track.singer} · ${track.seconds / 60}:${(track.seconds % 60).toString().padStart(2, '0')}") {
+                chooseTrack(track)
+            }
+            group.addView(rowView)
+            if (index < tracks.lastIndex) group.addView(rowView.divider())
+        }
+        trackResultHost.addView(group, matchWrap())
+    }
+
     private fun chooseTrack(track: TestTrack) {
         selectedTrack = track
         searchStatus.text = "已选：$track"
+        renderTrackResults(emptyList())
         titleField.setText(track.name)
         singerField.setText(track.singer)
         durationField.setText(track.seconds.toString())
@@ -1065,12 +1977,19 @@ class MainActivity : ComponentActivity() {
         appendTrace("已选曲：${track.name} · ${track.seconds}s")
     }
 
+    // long: 诊断记录进内存列表，由诊断页按筛选条件渲染；不再往隐藏 TextView 里拼字符串。
     private fun appendTrace(message: String) {
+        val tone = when {
+            message.contains("失败") || message.contains("错误") || message.contains("被拒") -> "err"
+            message.contains("成功") || message.contains("已就绪") || message.contains("HTTP 200") -> "ok"
+            else -> "plain"
+        }
+        // long: 同时写 logcat，便于在界面无法稳定 dump 时仍能取到诊断。
+        android.util.Log.i("MusicVerifier", "[${currentProvider.shortTitle}] ${message.take(400)}")
         runOnUiThread {
-            val line = "• ${message.take(512)}"
-            val existing = traceView.text.toString().lineSequence().filter { it.isNotBlank() }.toMutableList()
-            existing += line
-            traceView.text = existing.takeLast(60).joinToString("\n")
+            traceLines += TraceLine(message.take(512), tone, currentProvider.title)
+            if (traceLines.size > 300) traceLines.removeAt(0)
+            if (::diagContent.isInitialized && currentPage == 1) renderTrace()
         }
     }
 
@@ -1110,43 +2029,22 @@ class MainActivity : ComponentActivity() {
 
     private fun cookiePairCount(value: String): Int = value.split(';').count { it.contains('=') }
 
-    private fun adapter(values: List<String>) = ArrayAdapter(this, android.R.layout.simple_spinner_item, values).apply {
-        setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-    }
-
+    // long: 旧界面的字段构造器；新界面用 advancedField()，这里保留供未迁移的调用点复用。
     private fun field(parent: LinearLayout, title: String, hint: String, number: Boolean = false): EditText {
-        val titleLabel = label(title)
+        val titleLabel = UiTokens.textView(this, ui, title, 13f, 18f, ui.textSub)
         parent.addView(titleLabel)
-        return EditText(this).apply {
-            this.hint = hint
-            textSize = 15f
-            setSingleLine(true)
-            inputType = if (number) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_TEXT
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            fieldLabels[this] = titleLabel
-            parent.addView(this, matchWrap())
-        }
+        val input = PillInput(this, ui, hint, 44)
+        if (number) input.field.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        input.field.textSize = 15f
+        fieldLabels[input.field] = titleLabel
+        parent.addView(input, matchWrap().apply { topMargin = ui.dp(4) })
+        return input.field
     }
 
     private fun setFieldVisible(field: EditText, visible: Boolean) {
         val visibility = if (visible) View.VISIBLE else View.GONE
         field.visibility = visibility
         fieldLabels[field]?.visibility = visibility
-    }
-
-    private fun label(text: String) = TextView(this).apply {
-        this.text = text
-        textSize = 14f
-        setTextColor(Color.rgb(44, 52, 64))
-        setPadding(0, dp(8), 0, dp(4))
-    }
-
-    private fun button(text: String, action: () -> Unit) = Button(this).apply {
-        this.text = text
-        isAllCaps = false
-        textSize = 13f
-        setOnClickListener { action() }
-        actionButtons += this
     }
 
     private fun matchWrap() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -1177,4 +2075,14 @@ class MainActivity : ComponentActivity() {
         providerCookies.clear()
         super.onDestroy()
     }
+
+    /** 一条诊断记录：tone 决定左侧标记颜色，'plain' 表示无标记。 */
+    data class TraceLine(val message: String, val tone: String = "plain", val platform: String = "")
+
+    private fun copyToClipboard(text: String, toast: String) {
+        val manager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        manager.setPrimaryClip(ClipData.newPlainText("music-source-verifier", text))
+        Toast.makeText(this, toast, Toast.LENGTH_SHORT).show()
+    }
 }
+

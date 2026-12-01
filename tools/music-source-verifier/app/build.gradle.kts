@@ -19,8 +19,8 @@ android {
         applicationId = "com.lonng.musicverify"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.0.3"
+        versionCode = 26
+        versionName = "2.8.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {

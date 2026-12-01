@@ -1,24 +1,28 @@
 {
-  "version": "1.0.3",
-  "versionCode": 11,
+  "version": "2.8.0",
+  "versionCode": 26,
   "package": "com.lonng.musicverify",
   "buildType": "release",
   "debuggable": false,
   "signatureType": "Production release certificate (RSA 4096, self-signed, validity ~27y)",
   "certificateSha256": "596965e4d83a99b1bf8f90e69f520bf79b7cc48970fbaa2cac6194bbea089257",
-  "apkSha256": "6fd0d665ee4d7c0cd0f0ed7ed12ddee4432d7aa534e9f25487df0c2a849ea488",
-  "apkBytes": 5537186,
+  "apkSha256": "1017a731c6842cc6813bd00e7d668cb90c9ef3bfcc2465ea399b394060dc42cd",
+  "apkBytes": 5569815,
   "unitTests": 8,
   "unitFailures": 0,
   "playbackFixtures": "passed",
   "lint": "passed",
   "deviceAcceptance": false,
   "rewardClaimImplementationIncluded": true,
-  "notes": "移除请求域白名单，保留 HTTPS 与跨主机凭据剥离；酷我畅听领取真机跑通",
+  "notes": "UI 重构（页签式平台切换 + 每平台独立状态 + 深色模式 + 三页结构）；解析源与登录态区精简；播放器支持拖动/暂停/从头；应用改名「音源验证」并新增图标",
   "certificateDN": "CN=long, OU=Music Source Verifier, O=lonnnnnng, L=Shanghai, ST=Shanghai, C=CN",
   "signingSchemes": [
     "v2",
     "v3"
   ],
-  "upgradeCompatibility": "与 0.1.x/0.2.x 不可覆盖安装（旧版为 debug 证书）；需先卸载"
+  "upgradeCompatibility": "与 0.1.x/0.2.x 不可覆盖安装（旧版为 debug 证书）；需先卸载",
+  "uiFramework": "View 体系 + 自建 FlClash 风格控件层（UiTokens / UiComponents），未引入 Compose",
+  "theme": "跟随系统 / 浅色 / 深色 三态，SharedPreferences 持久化",
+  "appName": "音源验证",
+  "icon": "为 adaptive icon：深蓝渐变底 + 五根白色圆头声波柱；含 monochrome 图层支持主题图标"
 }

@@ -33,6 +33,7 @@ class RunnerBridge(
     private val onConfigView: (JSONObject) -> Unit,
     private val onConfigSaved: (JSONObject) -> Unit,
     private val onCompleted: (Long, JSONObject) -> Unit,
+    private val onScriptError: (String) -> Unit = {},
 ) {
     private val random = SecureRandom()
     private val calls = ConcurrentHashMap<Int, Call>()
@@ -57,6 +58,13 @@ class RunnerBridge(
 
     @JavascriptInterface
     fun scriptLoaded() = onTrace("解析脚本已加载")
+
+    /** 脚本注入/执行阶段抛出的错误，转成一条诊断，供界面显示真实原因。 */
+    @android.webkit.JavascriptInterface
+    fun scriptError(message: String) {
+        onTrace("脚本执行错误：${message.take(300)}")
+        onScriptError(message)
+    }
 
     @JavascriptInterface
     fun initialized(raw: String) {

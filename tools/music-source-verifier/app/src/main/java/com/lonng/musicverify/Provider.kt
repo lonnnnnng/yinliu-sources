@@ -8,6 +8,8 @@ data class Provider(
     val loginOrigin: String,
     val apiCookieUrls: List<String>,
     val idLabel: String,
+    /** 页签上的精简名，避免长标题撑破一行。 */
+    val shortTitle: String = title,
     val qualities: List<String> = listOf("128k", "320k", "flac"),
     val experimentalLogin: Boolean = false,
 )
@@ -16,24 +18,20 @@ object Providers {
     val all = listOf(
         Provider(
             title = "酷我音乐",
+            shortTitle = "酷我",
             sourceId = "kw",
             scriptFile = "kuwo.js",
             loginUrl = "https://www.kuwo.cn/",
             loginOrigin = "https://www.kuwo.cn/",
             apiCookieUrls = listOf("https://mobi.kuwo.cn/mobi.s"),
             idLabel = "酷我 songmid / RID",
-        ),
-        Provider(
-            title = "QQ 音乐",
-            sourceId = "tx",
-            scriptFile = "qqmusic.js",
-            loginUrl = "https://y.qq.com/",
-            loginOrigin = "https://y.qq.com/",
-            apiCookieUrls = listOf("https://u.y.qq.com/cgi-bin/musicu.fcg"),
-            idLabel = "QQ songmid",
+            // long: 酷我 0.3.0 起不声明 flac（明文取址对 flac 一律回落 128k），
+            // 界面同步收敛，避免让用户选中一个必然报错的档位。
+            qualities = listOf("128k", "320k"),
         ),
         Provider(
             title = "网易云音乐",
+            shortTitle = "网易云",
             sourceId = "wy",
             scriptFile = "netease.js",
             loginUrl = "https://music.163.com/",
@@ -43,6 +41,7 @@ object Providers {
         ),
         Provider(
             title = "酷狗概念版",
+            shortTitle = "酷狗",
             sourceId = "kg",
             scriptFile = "kugou-concept.js",
             loginUrl = "https://h5.kugou.com/apps/loginQRCode/html/index.html",
@@ -52,7 +51,18 @@ object Providers {
             experimentalLogin = true,
         ),
         Provider(
+            title = "QQ 音乐",
+            shortTitle = "QQ",
+            sourceId = "tx",
+            scriptFile = "qqmusic.js",
+            loginUrl = "https://y.qq.com/",
+            loginOrigin = "https://y.qq.com/",
+            apiCookieUrls = listOf("https://u.y.qq.com/cgi-bin/musicu.fcg"),
+            idLabel = "QQ songmid",
+        ),
+        Provider(
             title = "咪咕音乐",
+            shortTitle = "咪咕",
             sourceId = "mg",
             scriptFile = "migu.js",
             loginUrl = "https://music.migu.cn/",
