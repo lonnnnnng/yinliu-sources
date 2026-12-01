@@ -112,11 +112,13 @@
         const parsed = typeof response.body === 'string' ? JSON.parse(response.body) : response.body;
         const rsp = ((parsed.req_1 || {}).data || {}).rsp || {};
         const stages = rsp.taskStages || {};
-        const statusText = { 1: '未完成', 2: '已完成', 3: '已领取' };
+        // long: taskStages[].status 的确切含义未能确认（实测已到账时仍返回 1），
+        // 因此只展示原始状态码，不臆测成"未完成/已完成"，避免给出错误结论。
         const parts = Object.keys(stages).map(k => {
           const st = stages[k] || {};
           const reward = Number(st.rewardValue) || 0;
-          return '第' + k + '档:' + (statusText[st.status] || '未知') + (reward ? '+' + Math.round(reward / 60) + '分' : '');
+          const status = st.status == null ? '无状态' : '状态' + st.status;
+          return '第' + k + '档:' + status + (reward ? ' +' + Math.round(reward / 60) + '分钟' : '');
         });
         resolve({ type, current: rsp.currentStage || 0, parts });
       } catch (_) { reject(new Error('畅听任务解析失败')); }

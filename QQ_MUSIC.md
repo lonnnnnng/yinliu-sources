@@ -136,13 +136,55 @@ param:  { req: { type: <任务类型>, PhoneInfo: { osType: 2 } } }
 
 **任务完成后必须手动关闭奖励窗口才记账**（实测）：广告播完但窗口开着时，`GetTaskInfo` 仍报未完成、`remainFreeTime` 不增加；关掉窗口后才入账。
 
-### 未打通：自动加时长
+### 自动加时长：实测不可行（2026-12-01）
 
-页面的「去完成 / 去下载」按钮依赖 **App 内的广告 SDK**。在纯 WebView 或网页里点击 `div.btn-UrOEX` 不会拉起任何广告，因此无法由外部程序代替完成。
+**结论：服务端校验广告 token，伪造无效；但不会触发风控。**
 
-可行路径只有两条：
-1. 在 QQ 音乐 App 里真人看广告 → 关闭窗口 → 时长入账（本文接口可查结果）
-2. 不做广告任务，仅当账号本身有会员/VIP 时走 320k
+`SetFreeTime` 的完整参数（从 bundle 提取）：
+
+```js
+{
+  type: 31,                 // 任务类型
+  stage: currentStage + 1,  // 目标档位
+  sourceId: 74,
+  token: <广告播放完成后的 token>,   // 关键，来自广告 SDK 回调
+  identifier: "fmTask_<uin>_<type>_<yyyymmdd>",
+  extParam: { need_reward_receive: "1", ma_posid: <广告位> }
+}
+```
+
+实测结果（基线 `remainFreeTime = 0`）：
+
+| 调用 | 返回 | 时长变化 |
+| --- | --- | --- |
+| `SetFreeTime` 空 token | `ret: -100001` | 0 |
+| `SetFreeTime` 伪造 token | `ret: -100001` | 0 |
+| `ClaimReward`（stage 1/2） | `ret: -100015` | 0 |
+| `SetTaskInfo`（无 token） | `ret: -100014` | 0 |
+
+业务错误码（取自 bundle 分支判断）：
+
+| ret | 含义 |
+| --- | --- |
+| -100001 | 参数校验失败（token 无效） |
+| -100011 | 网络错误，请稍后重试 |
+| -100014 | 该阶段奖励已领取 |
+| -100015 | 领取条件不满足 |
+
+**风控观察**：上述调用全部返回标准业务错误码，账号状态无异常，随后用户手动领取的 30 分钟正常到账（`remainFreeTime` 0 → 1777s）。没有封禁、限流或额外校验的迹象。
+
+**为什么伪造不了**：`token` 由 App 内广告 SDK 在视频播完后签发，服务端会校验其真实性与一次性。纯 WebView 里点击「去完成」只触发 DOM click，拉不起广告，拿不到 token。
+
+### `taskStages[].status` 含义未确认
+
+实测：用户手动领取 30 分钟到账后，`GetTaskInfo` 仍返回 `status: 1`；而 `SetTaskInfo` 返回 `-100014`（已领取）。
+
+两者矛盾，说明 `status` 大概率不是「未完成/已完成/已领取」三态。源里因此只显示原始状态码，不臆测语义。
+
+### 可行路径
+
+1. 在 QQ 音乐 App 里真人看广告 → **手动关闭奖励窗口** → 时长入账（本文接口可查结果）
+2. 账号本身有会员/VIP 时直接走 320k，不依赖畅听
 
 ## 复现脚本
 
