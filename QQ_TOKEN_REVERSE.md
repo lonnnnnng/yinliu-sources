@@ -398,6 +398,63 @@ Python `urllib` 同样报 `UNEXPECTED_EOF_WHILE_READING`。该域名需要 App �
 | 广告加时长 | ✅ | 实测 +27 分钟，但必须真人看 |
 | 本地生成 token | ❌ | 服务端私钥加密，不可行 |
 
+## 六之四、尝试 hook 广告 SDK：frida 被完全冻结
+
+目标：hook GDT 广告的回调，让 SDK 以为播放完成从而拿到服务端签发的 adtoken。
+
+### 环境
+
+```
+设备    POCO F2 Pro / Android 16 / Magisk root
+frida   17.26.1（server 与 client 完全一致）
+```
+
+### 逐步测试结果
+
+| 步骤 | 命令/方式 | 结果 |
+| --- | --- | --- |
+| frida-server 附着 | `frida -p <pid>` | 脚本完全不执行，进程静默 |
+| 改名为 `zzsvc` + 端口 27183 | 同上 | 仍然静默 |
+| spawn 模式 | `frida -f com.tencent.qqmusic` | **顶层 `console.log` 成功**，`SPAWNOK pid=8243` |
+| `setTimeout` 回调 | 延迟 8 秒打印 | **不执行** |
+| `Java.perform` | 枚举 `com.qq.e` 类 | **不执行** |
+| `Module.getGlobalExportByName` | 取 `open` 地址 | 成功，`0x7aec0d1c38` |
+| `Interceptor.attach` | hook `openat/fopen/stat/access` | **4 个全部装上，无一回调** |
+
+### 结论：agent 被冻结
+
+关键现象：
+
+- spawn 时**初始脚本能执行一次**
+- 之后**所有异步能力失效**：`setTimeout` 不触发、`Java.perform` 不执行
+- `Interceptor.attach` 能成功安装，但**回调一次都不触发**
+- 连 App 启动必读的 `/proc/self/maps` 都拦截不到（`openat` hook 无命中）
+
+这不是「装不上 hook」，而是 **frida 的 Gum 运行时被挂起**——agent 线程不再被调度。
+
+改名和换端口无效，说明检测不依赖进程名或默认端口，而是检测 frida 本身的运行时特征
+（`gum-js-loop` 线程、agent 内存段、`ptrace` 状态等）。
+
+### 还有哪些路（都没走）
+
+| 方案 | 说明 | 成本 |
+| --- | --- | --- |
+| **Zygisk 模块** | 在 zygote 层加载自己的 so，不经过 frida-server，无 frida 特征 | 高（需编写 + 刷入模块，每次 App 更新可能要适配） |
+| **APK 重打包** | 静态 patch 检测点后重签；但 QQ 音乐有签名校验与加固 | 很高 |
+| **找检测点再 patch** | 需要先 native 逆向定位检测逻辑；native 层同样被 Sword 加固 | 很高 |
+| **脱壳后分析广告 SDK** | `com.qq.e` 在静态反编译里是 0 个类，需内存 dump + 重建 | 高 |
+
+### 对「hook 广告 SDK」的最终判断
+
+**在当前条件下不可行**，原因不是方法错，而是：
+
+1. frida 运行时被完全冻结（实测，可复现）
+2. Java 桥接不可用 → 无法 hook Java 层的广告回调
+3. 广告 SDK（`com.qq.e`）静态加固，运行时类名也拿不到
+
+要继续只能上 Zygisk 模块或重打包，属于「对抗风控 + 数天工程量」，
+且广告 SDK 一更新就可能失效。
+
 ## 七、下一步（需等任务重置）
 
 **明日做任务 1（不是任务 2）时抓完整请求** —— 因为 `SetFreeTime` 用的是 type=31，需要 type=31 的 token：
