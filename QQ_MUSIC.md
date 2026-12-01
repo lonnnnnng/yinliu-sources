@@ -175,6 +175,58 @@ param:  { req: { type: <任务类型>, PhoneInfo: { osType: 2 } } }
 
 **为什么伪造不了**：`token` 由 App 内广告 SDK 在视频播完后签发，服务端会校验其真实性与一次性。纯 WebView 里点击「去完成」只触发 DOM click，拉不起广告，拿不到 token。
 
+## 四平台「看广告领时长」机制对比
+
+问题：为什么另外三个平台能自动领取，QQ 音乐不行？——**不是它们没有校验，而是校验能被绕过或根本没做。**
+
+| 平台 | 领取接口 | "看过广告"的凭据 | 凭据从哪来 | 自动领取 |
+| --- | --- | --- | --- | --- |
+| 网易云 | `/api/ad/listening/rights/gain` | `X-antiCheatToken` + ad `req_id` | ① `GET ac.dun.163yun.com/v3/b?pn=YD00000558929251` **匿名直出 token**；② `/api/ad/get` 给 `req_id` | ✅ 可以 |
+| 酷我 | `freeMode/switches` | 请求体里的 `adToken` | 服务端**不校验**，传 `"default"` 即通过 | ✅ 可以 |
+| 酷狗 | — | 无广告领取机制 | 畅听是概念版登录自带权益，不涉及广告 | — |
+| QQ 音乐 | `AdsFreeListen.SetFreeTime` | `token` | App 内广告 SDK 在视频播完后签发，服务端校验真实性与一次性 | ❌ 不行 |
+
+### 网易云：反作弊 token 是公开的
+
+实测（不带任何登录态）：
+
+```bash
+curl -A 'Mozilla/5.0 (Linux; Android 16) Chrome/131' \
+  'https://ac.dun.163yun.com/v3/b?pn=YD00000558929251'
+# → null([200,1796116188164,"yJbDaBh1a2JBFBVVQRLITR9Usr1QtQBx"])
+```
+
+这是网易易盾的设备指纹 token，接口**无鉴权**，任何人可拿。源里用正则
+`null\(\[(\d+),\d+,"([^"]+)"\]\)` 提取后放进 `X-antiCheatToken` 头即可。
+
+配合 `/api/ad/get` 返回的广告位数据（含 `req_id`、`creativeType`、`rightsGainMethod`），
+拼出 `/api/ad/listening/rights/gain` 的 `reqParam`，服务端就发放权益。**整个过程没有"真的播放广告"这一步。**
+
+### 酷我：字段存在但不校验
+
+```js
+// kuwo.js
+const body = { loginUid, status: 1, extraTime: '0', token: 'default', type: 4, rewardArray: [] };
+```
+
+`adToken` 传字面量 `default` 就能通过，服务端只按 `loginUid` 累计 `useCount` 并顺延 `endTime`。
+
+### QQ 音乐：唯一真闭环
+
+`token` 由 App 内广告 SDK 签发，且服务端校验：
+- 真实性（伪造 token 返回 `-100001`）
+- 一次性（`-100014` 表示该档已领取）
+
+纯 HTTP 无法构造出可用 token，这是设计上的差异，不是我们没找对参数。
+
+### 结论
+
+三个平台"能自动领取"的原因是**安全性差异**，不是能力差异：
+
+- 酷我：**不做校验**（宽松策略）
+- 网易云：**token 公开可得**（形同虚设）
+- QQ 音乐：**SDK 签发 + 服务端校验**（真正闭环）
+
 ### `taskStages[].status` 含义未确认
 
 实测：用户手动领取 30 分钟到账后，`GetTaskInfo` 仍返回 `status: 1`；而 `SetTaskInfo` 返回 `-100014`（已领取）。
