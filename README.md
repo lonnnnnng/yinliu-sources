@@ -88,7 +88,12 @@ https://cdn.jsdelivr.net/gh/lonnnnnng/yinliu-sources@<commit>/sources/netease.js
 
 **QQ 音乐 128k 可用**：模块名是 `vkey.GetVkeyServer`（不是 `music.vkey.GetEVkey`），
 之前判定「不可用」全部源于模块名写错导致的 `104009 invalidq`。带网页登录态即可取到完整 128k
-地址；320k 与非加密无损对非会员返回 `104003`，源内自动回退 128k。详见 [QQ_MUSIC.md](QQ_MUSIC.md)。
+地址；320k 与非加密无损对非会员返回 `104003`，源内自动回退 128k。
+
+**QQ 音乐畅听时长可查**：畅听 H5 页把状态写在首屏 SSR 数据里，取 cookie 请求该页即可读到
+`remainFreeTime`；任务奖励查询走 `music.stream.AdsFreeListen.GetTaskInfo`，其 comm 必须带
+cookie 里的 `uid` 作为 `OpenUDID`。看广告必须用 App 内的广告 SDK，外部无法代替。
+详见 [QQ_MUSIC.md](QQ_MUSIC.md)。
 
 **酷我畅听（看广告换时长）只记账、不解锁音质**：接口可调（H5 变体不需要 `kw_sign`），领取返回 30 分钟且按 uid 累计，服务端确实记账（`info` 带 `sid`+`loginUid` 能读回截止时间），但 `switches` 响应不含播放 token，取址码率与匿名完全一致。0.3.0 起配置页只读展示该状态，并注明对本源无效。详见 [KUWO_FREEMODE.md](KUWO_FREEMODE.md)。
 
@@ -104,7 +109,7 @@ https://cdn.jsdelivr.net/gh/lonnnnnng/yinliu-sources@<commit>/sources/netease.js
 | --- | --- | --- |
 | 网易云 XEAPI 直连 0.4.1 | [`netease.js`](sources/netease.js) | 真机验收通过 |
 | 酷狗概念直连 0.3.0 | [`kugou-concept.js`](sources/kugou-concept.js) | 真机验收通过 |
-| QQ 音乐 0.2.0 | [`qqmusic.js`](sources/qqmusic.js) | 可取址；128k 实测完整 |
+| QQ 音乐 0.4.0 | [`qqmusic.js`](sources/qqmusic.js) | 可取址；畅听时长/任务可查 |
 | 酷我音乐 0.3.0 | [`kuwo.js`](sources/kuwo.js) | 可取址；未做整曲验收 |
 | 咪咕音乐 | [`migu.js`](sources/migu.js) | 候选 |
 | 千千音乐 | [`qianqian.js`](sources/qianqian.js) | 候选 |

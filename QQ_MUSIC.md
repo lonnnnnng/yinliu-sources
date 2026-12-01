@@ -72,22 +72,77 @@ Cookie: uin=o<uin>; qm_keyst=<网页登录态>
 
 注意加密格式的 media mid 只出现**一次**（`F0M0<mid>.mflac`），非加密的 mp3 是**两次**（`M500<mid><mid>.mp3`）——写错会得到 `invalidq`。
 
-## 畅听时长（未完全打通）
+## 畅听时长（已打通）
 
-找到的接口（都在 `music.stream.TaskFreeListen` 模块）：
+### 查询剩余时长
 
-| 方法 | web 登录态结果 |
+畅听 H5 页把状态直接写进首屏 SSR 数据，**不需要签名**：
+
+```
+GET https://i2.y.qq.com/n3/m/freemode/pages/home/index.html?_hidehd=1&_miniplayer=1
+Cookie: uin=o<uin>; qm_keyst=<网页登录态>; uid=<设备 uid>
+```
+
+页面内 `window.__ssrFirstPageData__` 是 JSON 字符串字面量，解两次即可：
+
+```
+__ssrFirstPageData__="{\"initData\":{...}}"
+  ① JSON.parse('"'+捕获内容+'"')  → JSON 文本
+  ② JSON.parse(上一步)            → 对象
+取 initData.common
+```
+
+| 字段 | 含义 |
 |---|---|
-| `GetFreeListenTask` | `code=0`，`{taskType:0, remainingListens:0, msg:"default task"}` |
-| `GetNewFreeListenSongPlayUrl` | `code=104500`，`{url:"", num:0, remainingTimes:0, endTs:0}` |
-| `GetTempVIPInfo` | `code=10006`（需 App 原生签名） |
-| `GetFreeModeInfo` | `code=10006`（需 App 原生签名） |
+| `remainFreeTime` | 剩余秒数 |
+| `isFreeModeOpen` | 畅听是否开启（`remainFreeTime` 为 0 时自动关闭） |
+| `dayLimit` | 每日上限（16 次） |
+| `isSoundQualityUser` | 是否含音质权益（false：320k 仍需会员） |
+| `autoOpenSwitch` | 听歌前自动开启 |
 
-`AdsFreeListen`、`FreeModeVipDispatchSvr` 等模块名均返回 `500003`（不存在），正确的是 `TaskFreeListen`。
+### 查询任务状态与奖励
 
-**判断**：浅层查询可调且返回结构正确，但服务端对当前账号报 **0 次畅听**；精确的剩余时长查询（`GetTempVIPInfo`）需要 App 端的原生签名环境，纯 HTTP 拿不到。
+```
+module: music.stream.AdsFreeListen
+method: GetTaskInfo
+param:  { req: { type: <任务类型>, PhoneInfo: { osType: 2 } } }
+```
 
-实测账号 `1105744725` 的 App 数据库 `UserInfo_table` 为 `isVip=0`、`green_vip_reclaim=0`，即**非会员**，只能走广告畅听。这与「320k 返回 104003」一致。
+**comm 必须带 `OpenUDID`**，取自 cookie 里的 `uid`：
+
+```json
+{ "ct": 11, "cv": 21000008, "OpenUDID": "<cookie 的 uid>", "uin": "<uin>",
+  "authst": "<qm_keyst>", "format": "json" }
+```
+
+漏掉 `OpenUDID` 或用随机值 → `ret: -100001`，或查到一份全空/全未完成的账。
+
+任务类型（来自 bundle 枚举）：
+
+| type | 名称 | 奖励 |
+|---|---|---|
+| 31 | ExtremeLowThresholdAndAllDay | 第1档 +600s，第2档 +900s |
+| 34 | PCHomePageMultiTask | 第4档 +7200s |
+| 36 | RedPacketTask | 第2档 +300s |
+| 23/25/29/33 | MysterBox / LowThreshold / AllDayFree / DayCardTask | 按配置 |
+
+`status`：1 未完成 / 2 已完成 / 3 已领取。
+
+### 踩过的坑
+
+**设备标识必须用真实 uid**。随机生成 OpenUDID 时，页面 SSR 的 `remainFreeTime` 依然正确（按 uin 记账），但任务状态会查到一份空账，看起来像"任务永远未完成"。
+
+**cookie 会过期**。`qm_keyst` 在 `Q_H_L_` 之后还有一段，App 长期运行会刷新；用旧 key 查任务同样得到空结果。判断依据：拿不到数据时先对比 App WebView 里的 `document.cookie`（可通过 `chrome://inspect` 或 CDP 读取）。
+
+**任务完成后必须手动关闭奖励窗口才记账**（实测）：广告播完但窗口开着时，`GetTaskInfo` 仍报未完成、`remainFreeTime` 不增加；关掉窗口后才入账。
+
+### 未打通：自动加时长
+
+页面的「去完成 / 去下载」按钮依赖 **App 内的广告 SDK**。在纯 WebView 或网页里点击 `div.btn-UrOEX` 不会拉起任何广告，因此无法由外部程序代替完成。
+
+可行路径只有两条：
+1. 在 QQ 音乐 App 里真人看广告 → 关闭窗口 → 时长入账（本文接口可查结果）
+2. 不做广告任务，仅当账号本身有会员/VIP 时走 320k
 
 ## 复现脚本
 

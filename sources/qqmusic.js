@@ -11,7 +11,11 @@
  *
  * 未登录或无播放票据返回 104003；320k 与非会员同样返回 104003，因此这里对
  * 高音质自动回退到 128k，避免整首歌取址失败。
- * @version 0.2.0
+ *
+ * 畅听时长：`music.stream.TaskFreeListen.GetTempVIPInfo` 需要 App 原生签名（10006），
+ * 但畅听 H5 页把结果直接写进了首屏 SSR 数据；用同一套 Cookie 请求该页面、
+ * 解析 `__ssrFirstPageData__.initData.common.remainFreeTime` 即可拿到剩余秒数。
+ * @version 0.4.0
  * @author long
  * @license AGPL-3.0
  *
@@ -34,17 +38,126 @@
   const settings = { cookie: '' };
   const text = value => value == null ? '' : String(value).trim();
 
-  on(EVENT_NAMES.showConfigView, () => ({
-    title: 'QQ 音乐直连',
-    config: [{ key: 'cookie', type: 'password', title: 'QQ 音乐 Cookie（可留空）', value: settings.cookie,
-      description: '匿名取址可能被 QQ 音乐拒绝；仅在你自愿配置时把个人 Cookie 发给 QQ 音乐。' }],
-    onSave(values) {
-      const cookie = text(values.cookie);
-      if (/[\r\n]/.test(cookie) || cookie.length > 4096) return { result: false, message: 'Cookie 必须是单行且不超过 4096 字符' };
-      settings.cookie = cookie;
-      return { result: true, message: 'QQ 音乐 Cookie 已保存' };
-    },
-  }));
+  on(EVENT_NAMES.showConfigView, async () => {
+    // long: 配置页顺带展示畅听状态（只读）。没 Cookie 时不发请求，直接给出原因。
+    let freeText;
+    try {
+      freeText = describeFreeMode(await readFreeModeState());
+    } catch (error) {
+      freeText = text(error && error.message) || '畅听状态读取失败';
+    }
+    // long: 任务状态能让使用者知道还有哪些额度可拿；查不到就不显示这一项。
+    let freeTaskText = '';
+    try {
+      const tasks = await Promise.all([31, 36].map(t => readTaskInfo(t).catch(() => null)));
+      const lines = tasks.filter(Boolean).filter(t => t.parts.length)
+        .map(t => 'type' + t.type + ' 当前第' + t.current + '档 · ' + t.parts.join(' / '));
+      freeTaskText = lines.join('；');
+    } catch (_) { freeTaskText = ''; }
+    return {
+      title: 'QQ 音乐直连',
+      config: [
+        { key: 'cookie', type: 'password', title: 'QQ 音乐 Cookie', value: settings.cookie,
+          description: '128k 取址需要网页登录态；仅在你自愿配置时把个人 Cookie 发给 QQ 音乐。' },
+        { key: 'freeMode', type: 'text', title: '畅听状态（只读）', value: freeText, readonly: true },
+        ...(freeTaskText ? [{ key: 'freeTask', type: 'text', title: '畅听任务（只读）', value: freeTaskText, readonly: true }] : []),
+      ],
+      async onSave(values) {
+        // long: 保存时立刻回读畅听状态，用户不用关掉再开一次配置页才看到。
+        const cookie = text(values.cookie);
+        if (/[\r\n]/.test(cookie) || cookie.length > 4096) return { result: false, message: 'Cookie 必须是单行且不超过 4096 字符' };
+        settings.cookie = cookie;
+        let tail = '';
+        try {
+          tail = '；' + describeFreeMode(await readFreeModeState());
+        } catch (_) {
+          tail = '；畅听状态暂不可读';
+        }
+        return { result: true, message: 'QQ 音乐 Cookie 已保存' + tail };
+      },
+    };
+  });
+
+  // long: 畅听 H5 页面把 remainFreeTime 写进 SSR 数据，无需签名即可读取。
+  const FREE_PAGE = 'https://i2.y.qq.com/n3/m/freemode/pages/home/index.html?_hidehd=1&_miniplayer=1';
+
+  /**
+   * 畅听记账按「账号 + 设备」两个维度，设备标识是 cookie 里的 uid（页面里叫 OpenUDID）。
+   * long: 随机编一个 uid 只会查到空账；必须用登录态自带的那个值。
+   */
+  const cookieValue = key => {
+    const match = new RegExp('(?:^|;)\\s*' + key + '=([^;]*)').exec(settings.cookie || '');
+    return match ? text(match[1]) : '';
+  };
+
+  const readTaskInfo = type => new Promise((resolve, reject) => {
+    const uid = cookieValue('uid');
+    if (!settings.cookie) { reject(new Error('未配置 Cookie')); return; }
+    if (!uid) { reject(new Error('Cookie 缺少 uid，无法查询畅听任务')); return; }
+    const uin = cookieValue('uin').replace(/^o/, '') || '0';
+    const comm = { ct: 11, cv: 21000008, OpenUDID: uid, uin, format: 'json' };
+    const authst = cookieValue('qm_keyst') || cookieValue('qqmusic_key');
+    if (authst) comm.authst = authst;
+    request(API, {
+      method: 'POST', timeout: 15000,
+      headers: { 'Content-Type': 'application/json', Referer: 'https://y.qq.com/',
+        'User-Agent': UA, Cookie: settings.cookie },
+      body: JSON.stringify({ comm, req_1: { module: 'music.stream.AdsFreeListen',
+        method: 'GetTaskInfo', param: { req: { type, PhoneInfo: { osType: 2 } } } } }),
+    }, (error, response) => {
+      if (error || !response || response.statusCode < 200 || response.statusCode >= 300) {
+        reject(new Error('畅听任务请求失败')); return;
+      }
+      try {
+        const parsed = typeof response.body === 'string' ? JSON.parse(response.body) : response.body;
+        const rsp = ((parsed.req_1 || {}).data || {}).rsp || {};
+        const stages = rsp.taskStages || {};
+        const statusText = { 1: '未完成', 2: '已完成', 3: '已领取' };
+        const parts = Object.keys(stages).map(k => {
+          const st = stages[k] || {};
+          const reward = Number(st.rewardValue) || 0;
+          return '第' + k + '档:' + (statusText[st.status] || '未知') + (reward ? '+' + Math.round(reward / 60) + '分' : '');
+        });
+        resolve({ type, current: rsp.currentStage || 0, parts });
+      } catch (_) { reject(new Error('畅听任务解析失败')); }
+    });
+  });
+
+  const readFreeModeState = () => new Promise((resolve, reject) => {
+    if (!settings.cookie) { reject(new Error('未配置 Cookie')); return; }
+    request(FREE_PAGE, {
+      method: 'GET', timeout: 15000,
+      headers: { 'User-Agent': UA, Referer: 'https://y.qq.com/', Cookie: settings.cookie },
+    }, (error, response) => {
+      if (error || !response || response.statusCode < 200 || response.statusCode >= 300) {
+        reject(new Error('畅听页请求失败')); return;
+      }
+      const html = text(response.body);
+      const match = /__ssrFirstPageData__="((?:[^"\\]|\\.)*)"/.exec(html);
+      if (!match) { reject(new Error('畅听页未返回状态数据')); return; }
+      try {
+        // 页面里是 JSON 字符串字面量：解一次得到 JSON 文本，再解析
+        const parsed = JSON.parse(JSON.parse('"' + match[1] + '"'));
+        const common = (parsed.initData && parsed.initData.common) || {};
+        resolve({
+          loggedIn: !!common.isFreeModeUser,
+          open: !!common.isFreeModeOpen,
+          remainSeconds: Number(common.remainFreeTime) || 0,
+          dayLimit: Number(common.dayLimit) || 0,
+          hasQuality: !!common.isSoundQualityUser,
+        });
+      } catch (_) { reject(new Error('畅听页状态解析失败')); }
+    });
+  });
+
+  const describeFreeMode = state => {
+    if (!state.loggedIn) return '未登录：畅听按账号记账，请先配置 QQ 音乐网页 Cookie';
+    const minutes = Math.floor(state.remainSeconds / 60);
+    const seconds = state.remainSeconds % 60;
+    const span = state.remainSeconds > 0 ? minutes + ' 分 ' + seconds + ' 秒' : '0 分（已用完，需看广告补充）';
+    return '剩余畅听 ' + span + '；每日上限 ' + state.dayLimit + ' 次；' +
+      (state.hasQuality ? '含音质权益' : '不含音质权益（320k 仍需会员）');
+  };
 
   const post = body => new Promise((resolve, reject) => request(API, {
     method: 'POST', body: JSON.stringify(body), timeout: 15000,
