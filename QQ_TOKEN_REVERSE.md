@@ -214,9 +214,96 @@ comm 有效（GetTaskInfo 通过），但 `SetFreeTime` 在**参数/环境层**�
 
 **只有拿到一次真实请求（真实 token + 真实 ma_posid）才能区分这两者。** 当日任务已完成，无法继续。
 
+## 六之二、抓到真实请求后的关键发现（2026-12-01 晚）
+
+在 WebView 里 hook XHR 后，捕获到页面真实发出的 18 条请求，**推翻了此前所有猜测**。
+
+### 之前一直失败的两个根因
+
+```json
+// 真实请求
+POST https://u6.y.qq.com/cgi-bin/musics.fcg
+     ?_webcgikey=SetTaskInfo
+     &_=1796114431458
+     &sign=zzcefaadbcftc8pb7lqgfk6plvaunnvrb3sedc79c56f
+
+comm: {
+  "g_tk": 634413239,        ← 签名，此前完全没有
+  "uin": 1105744725,
+  "platform": "h5",         ← 不是 "yqq.json"
+  "ct": 11, "cv": 21000008,
+  "OpenUDID": "6862859644",
+  "inCharset": "utf-8", "outCharset": "utf-8",
+  "notice": 0, "needNewCode": 1
+}
+```
+
+| 缺失项 | 影响 |
+| --- | --- |
+| `comm.g_tk` | 缺了它在 h5 通道上必被拒 |
+| `platform: "h5"` | 用 `yqq.json` 走的是另一条校验分支 |
+| URL 的 `sign=zzc…` | `u6.y.qq.com/musics.fcg` 网关要求（`musicu.fcg` 不要求） |
+
+**此前所有 `-100001` 都可能只是缺 `g_tk`，不是 token 的问题。**
+
+### 真实 token 的结构
+
+从 `SetTaskInfo` 请求体里拿到的 token（总长 580）：
+
+```
+1,3,30075702,1105744725,neeTh2I/R002jVgKGSdWmqgQG0SLOVFfkO...（556 字符 base64）
+│ │  │        │
+│ │  │        └─ uin
+│ │  └────────── 30075702（广告位 / 订单 ID）
+│ └───────────── 3
+└─────────────── 1
+```
+
+即 `段0,段1,广告位ID,uin,<加密载荷>`，最后一段是服务端加密数据，**本地无法生成**。
+
+### 用真实 token 实测（comm 已修正）
+
+| 请求 | 返回 |
+| --- | --- |
+| `musicu.fcg` + `SetFreeTime` type=36 stage=2 + 真实 token | **`-100010`** |
+| `musicu.fcg` + `SetFreeTime` type=36 stage=1 / stage=3 | `-100010` |
+| `musicu.fcg` + `SetFreeTime` **type=31** + 同一 token | `-100001` |
+| `musicu.fcg` + `SetTaskInfo` type=36 stage=2 + 同一 token | `-100014` |
+| `u6.y.qq.com/musics.fcg` + 任意（不带 sign） | `code=2000` |
+
+### 解读
+
+**① token 与 `type` 绑定。** 同一 token，type=36 得到 `-100010`，type=31 得到 `-100001`。说明服务端先从 token 里解出 type 并与请求参数比对。
+
+**② token 一次性。** 该 token 已被 `SetTaskInfo` 消费（返回 `-100014` 已领取），之后 `SetFreeTime` 只能得到 `-100010`。
+
+**③ token 类型不同。** 我在 `SetFreeTime` 调用点看到的 `type` 是 **31**（`ExtremeLowThresholdAndAllDay`），而 `SetTaskInfo` 用的是 **36**（`RedPacketTask`）。两者 token 不通。
+
+### 错误码语义（补齐）
+
+| ret | 含义 | 触发条件 |
+| --- | --- | --- |
+| -100001 | 参数校验失败 | 缺 g_tk / type 与 token 不匹配 / token 格式非法 |
+| -100010 | token 无效或已用 | token 格式合法但不可用 |
+| -100011 | 网络错误 | bundle 内分支判断 |
+| -100014 | 该阶段奖励已领取 | token 已被消费 |
+| -100015 | 领取条件不满足 | `ClaimReward` 未达成条件 |
+
+### 对「能否构造 token」的结论
+
+token 的 556 字符载荷是服务端加密数据，且：
+
+- 与 `type` / `stage` / 广告位 ID 绑定
+- 一次性
+- 服务端校验其来源
+
+**本地生成合法 token 在密码学上不可行**——需要服务端私钥。
+
+剩下的可能只有「让 SDK 走完流程拿一个真 token」（路径 2），而不是「算出 token」。
+
 ## 七、下一步（需等任务重置）
 
-**明日在 App 内做一次任务 2，同时抓完整请求。** 这是唯一能推进的动作：
+**明日做任务 1（不是任务 2）时抓完整请求** —— 因为 `SetFreeTime` 用的是 type=31，需要 type=31 的 token：
 
 ```bash
 # ① 开日志
@@ -241,3 +328,56 @@ adb logcat -c && adb logcat | grep -iE "onRewardWithToken|onRewardADEvent"
 要推进的话，最小动作是第 1 步：**在 App 里看一次广告，同时抓 `onRewardWithToken` 日志**。
 
 拿到 token 原文后，这份规划会按实际形态收敛——短数字和长票据的后续路线完全不同。
+
+
+## 九、复现用的 hook 脚本
+
+在 WebView 里 hook XHR，抓页面真实请求（本次就是靠它拿到 token 的）：
+
+```js
+(function(){
+  if (window.__hooked) return 'already';
+  window.__hooked = true;
+  window.__reqs = [];
+  const origOpen = XMLHttpRequest.prototype.open;
+  const origSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function(m,u){ this.__u = u; return origOpen.apply(this, arguments); };
+  XMLHttpRequest.prototype.send = function(b){
+    try {
+      if (this.__u && /fcg|musicu/.test(this.__u)) {
+        window.__reqs.push({ url: String(this.__u), body: b ? String(b) : null });
+      }
+    } catch(e){}
+    return origSend.apply(this, arguments);
+  };
+  return 'hooked';
+})()
+```
+
+配合 CDP 读取（`adb forward tcp:9223 localabstract:webview_devtools_remote_<pid>`）：
+
+```bash
+# 注入 hook
+python3 -c "…Runtime.evaluate hook 脚本…"
+# 读捕获结果（注意不要 slice 截断 body，token 有 580 字符）
+python3 -c "…Runtime.evaluate 'JSON.stringify(window.__reqs)'…"
+```
+
+**踩过的坑**：第一次 hook 时把 body `.slice(0,900)`，导致 token 被截断在 900 字符处，
+只拿到前 580 字符的 token 片段。抓取时必须保留完整 body。
+
+## 十、当前状态总结
+
+| 项 | 状态 |
+| --- | --- |
+| token 结构 | ✅ 已确认：`段0,段1,广告位ID,uin,<556字符服务端载荷>` |
+| token 与 type 绑定 | ✅ 已证实 |
+| token 一次性 | ✅ 已证实（复用返回 -100010） |
+| 正确 comm | ✅ 已确认（需 `g_tk` + `platform:h5` + `OpenUDID`） |
+| g_tk 算法 | ❓ 未验证（当前值 634413239，可能过期） |
+| sign 算法 | ❓ 已确认是 `zzc…` 形态，未验证能否本地计算 |
+| 本地生成 token | ❌ 密码学上不可行（服务端私钥加密） |
+| 抓 type=31 的 token | ⏳ 等任务重置 |
+
+**下一步唯一有价值的动作**：任务重置后，做任务 1，抓 `SetFreeTime` 的完整请求体，
+确认 type=31 的 token 是否与 type=36 同构，以及 `g_tk` 是否会变。
