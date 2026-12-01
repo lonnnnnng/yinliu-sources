@@ -145,6 +145,8 @@ object Glyph {
     const val REFRESH = "refresh"
     const val TRASH = "trash"
     const val USER = "user"
+    const val PAUSE = "pause"
+    const val REPLAY = "replay"
 }
 
 /** 把图标名映射成一段可读的矢量描述，由 GlyphView 负责绘制。 */
@@ -217,6 +219,24 @@ class GlyphView(context: Context, private val glyph: String, private val color: 
                 }
                 canvas.drawPath(path, paint)
             }
+            Glyph.PAUSE -> {
+                val barW = r * 0.35f
+                paint.style = android.graphics.Paint.Style.FILL
+                canvas.drawRoundRect(c - r * 0.5f, c - r * 0.8f, c - r * 0.5f + barW, c + r * 0.8f, barW / 2f, barW / 2f, paint)
+                canvas.drawRoundRect(c + r * 0.5f - barW, c - r * 0.8f, c + r * 0.5f, c + r * 0.8f, barW / 2f, barW / 2f, paint)
+            }
+            Glyph.REPLAY -> {
+                // |◀ ：左侧竖线 + 右向三角反向（指向左），播放器里最通用的"回到开头"
+                canvas.drawLine(c - r * 0.95f, c - r * 0.75f, c - r * 0.95f, c + r * 0.75f, paint)
+                paint.style = android.graphics.Paint.Style.FILL
+                val tri = android.graphics.Path().apply {
+                    moveTo(c + r * 0.8f, c - r * 0.78f)
+                    lineTo(c - r * 0.62f, c)
+                    lineTo(c + r * 0.8f, c + r * 0.78f)
+                    close()
+                }
+                canvas.drawPath(tri, paint)
+            }
             Glyph.PLAY -> {
                 paint.style = android.graphics.Paint.Style.FILL
                 val path = android.graphics.Path().apply {
@@ -288,6 +308,11 @@ fun matchWrapM(t: UiTokens, left: Int = 0, top: Int = 0, right: Int = 0, bottom:
     LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
     ).apply { setMargins(t.dp(left), t.dp(top), t.dp(right), t.dp(bottom)) }
+
+/** 便捷：宽自适应、固定高（用于标题行右侧的小按钮），入参为 dp。 */
+fun wrapDp(tokens: UiTokens, heightDp: Int): LinearLayout.LayoutParams = LinearLayout.LayoutParams(
+    LinearLayout.LayoutParams.WRAP_CONTENT, tokens.dp(heightDp),
+)
 
 /** 便捷：权重行。 */
 fun weightRow(weight: Float): LinearLayout.LayoutParams =

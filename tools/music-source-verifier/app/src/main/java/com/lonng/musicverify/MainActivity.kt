@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
         var sourceText: String? = null,
         var sourceLabel: String = "",
         var sourceSha: String = "",
+        var sourceUrl: String = "",
         var sourceAtMillis: Long = 0,
         var track: TestTrack? = null,
         var qualityIndex: Int = 0,
@@ -126,8 +127,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var actionErrorView: TextView
     private lateinit var urlCard: LinearLayout
     private lateinit var pillProgress: PillProgress
-    private lateinit var playPauseButton: TextView
-    private lateinit var restartButton: TextView
+    private lateinit var playPauseIconRef: IconPillButton
+    private lateinit var replayIconRef: IconPillButton
     private lateinit var settingsSourceRow: ListRow
     private lateinit var settingsSourceDetail: ListRow
     private lateinit var settingsTraceRow: ListRow
@@ -164,6 +165,8 @@ class MainActivity : ComponentActivity() {
     // long: 记录已加载源归属的平台；切换平台后不匹配时必须显式提示，
     // 否则用户会在 QQ 平台下继续用酷我源取址，看起来像"只能加载酷我源"。
     private var loadedSourceProviderId: String = ""
+    /** 实际下载用的 URL，配置页/解析源区直接显示它。 */
+    private var loadedSourceUrl: String = ""
     // long: PillButton 是 TextView 子类，集合类型放宽到 TextView 才能容纳新胶囊按钮。
     private val actionButtons = mutableListOf<android.widget.TextView>()
     private var busy = false
@@ -370,7 +373,7 @@ class MainActivity : ComponentActivity() {
         }
         verifyPage.addView(pinned, matchWrap())
 
-        pinned.addView(headerBlock(this, ui, "音乐源验证器", "加载源 · 确认登录态 · 取址并实播"))
+        pinned.addView(headerBlock(this, ui, getString(R.string.app_name)))
         // long: 页签形式（文字 + 底部指示条），不用胶囊按钮；标签精简到最短可辨识形式。
         providerTabs = TabBar(this, ui, Providers.all.map { it.shortTitle }) { index ->
             providerIndex = index
@@ -393,36 +396,41 @@ class MainActivity : ComponentActivity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f,
         ))
 
-        // ═══ 1. 解析源：按钮 + 一行结果文案，其余信息一律不显示 ═══
-        content.addView(sectionTitle(this, ui, "解析源", top = 0))
-        val sourceCard = column(this).apply {
-            background = ui.rounded(ui.cardBase, 20)
-            setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(14))
-        }
-        content.addView(sourceCard, matchWrap())
-
-        sourceCard.addView(PillButton(this, ui, "获取最新源", "primary", 40) {
+        // ═══ 1. 解析源：标题行右侧放按钮，下方一行显示已加载的源 ═══
+        val sourceHeader = row(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        sourceHeader.addView(
+            UiTokens.textView(this, ui, "解析源", 15f, 20f, ui.textMain, android.graphics.Typeface.BOLD),
+            weightRow(1f),
+        )
+        // long: 按钮宽度按文案自适应，不和标题抢宽度；高度压到 32 与标题行等高。
+        sourceHeader.addView(PillButton(this, ui, "获取最新源", "primary", 32) {
             loadLatestFromRepo()
-        }, matchWrap())
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, ui.dp(32),
+        ))
+        content.addView(sourceHeader, matchWrapM(ui, top = 12, bottom = 6))
 
         // long: 只有一行：未获取时写"未获取"，取到后写脚本名。
-        sourceLine = UiTokens.textView(this, ui, "未获取", 13f, 18f, ui.textSub)
-        sourceCard.addView(sourceLine, matchWrapM(ui, top = 10))
+        sourceLine = UiTokens.textView(this, ui, "未加载", 13f, 18f, ui.textSub)
+        content.addView(sourceLine, matchWrapM(ui))
 
-        // ═══ 2. 登录态：三个按钮 + 候选，不附加说明文案 ═══
-        content.addView(sectionTitle(this, ui, "登录态"))
-
-        val loginActions = row(this)
-        loginActions.addView(PillButton(this, ui, "登录", "primary", 38) { openLogin() }, weightRow(1f))
-        loginActions.addView(PillButton(this, ui, "重读", "tonal", 38) { readCookies() }, weightRow(1f).apply { marginStart = ui.dp(8) })
-        copyConfigButton = PillButton(this, ui, "复制", "tonal", 38) {
+        // ═══ 2. 登录态：三个动作放在标题行右侧，候选在下方 ═══
+        val loginHeader = row(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        loginHeader.addView(
+            UiTokens.textView(this, ui, "登录态", 15f, 20f, ui.textMain, android.graphics.Typeface.BOLD),
+            weightRow(1f),
+        )
+        loginHeader.addView(PillButton(this, ui, "登录", "primary", 32) { openLogin() }, wrapDp(ui, 32))
+        loginHeader.addView(PillButton(this, ui, "重读", "tonal", 32) { readCookies() },
+            wrapDp(ui, 32).apply { marginStart = ui.dp(6) })
+        copyConfigButton = PillButton(this, ui, "复制", "tonal", 32) {
             copySourceConfig(kugou = currentProvider.sourceId == "kg")
         }
-        loginActions.addView(copyConfigButton, weightRow(1f).apply { marginStart = ui.dp(8) })
-        content.addView(loginActions, matchWrap())
+        loginHeader.addView(copyConfigButton, wrapDp(ui, 32).apply { marginStart = ui.dp(6) })
+        content.addView(loginHeader, matchWrapM(ui, top = 20, bottom = 8))
 
         cookiePillHost = column(this)
-        content.addView(cookiePillHost, matchWrapM(ui, top = 10))
+        content.addView(cookiePillHost, matchWrap())
 
         // ═══ 3. 测试曲目 ═══
         content.addView(sectionTitle(this, ui, "测试曲目"))
@@ -432,17 +440,16 @@ class MainActivity : ComponentActivity() {
         }
         content.addView(trackCard, matchWrap())
 
-        val searchInput = PillInput(this, ui, "歌曲或歌手", 42)
+        // long: 搜索按钮内嵌进输入框，不再单独占一行。
+        val searchInput = PillInput(this, ui, "歌曲或歌手", 44)
         searchInput.setLeadingGlyph(Glyph.SEARCH)
+        searchButton = searchInput.setTrailingAction("搜索") { searchTracks() }
         searchInput.field.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) { searchTracks(); true } else false
         }
         trackCard.addView(searchInput, matchWrap())
         keywordField = searchInput.field
         searchInputRef = searchInput
-
-        searchButton = PillButton(this, ui, "搜索", "tonal", 38) { searchTracks() }
-        trackCard.addView(searchButton, matchWrap().apply { topMargin = ui.dp(12) })
 
         searchStatus = UiTokens.textView(this, ui, "先搜索并选歌，或展开高级参数手动填写。", 13f, 18f, ui.textSub)
         trackCard.addView(searchStatus, matchWrapM(ui, top = 12))
@@ -459,45 +466,31 @@ class MainActivity : ComponentActivity() {
         qualityRow.addView(qualityPills, weightRow(1f))
         trackCard.addView(qualityRow, matchWrapM(ui, top = 14))
 
-        // 高级参数：默认收起
-        val advancedSection = ExpandableSection(this, ui, "高级参数（手动填写曲目）", Glyph.SETTINGS)
-        trackCard.addView(advancedSection, matchWrap().apply { topMargin = ui.dp(8) })
-        val advancedInner = column(this).apply {
-            background = ui.rounded(ui.blockBase, 14)
-            setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
-        }
-        advancedSection.bodyContainer().addView(advancedInner, matchWrap())
+        // long: 高级参数不再作为可编辑区域暴露——曲目信息由搜索选中后自动回填，
+        // 需要查看时从已选卡片的「更多信息」弹框读。字段实例仍保留（取址逻辑要读它们）。
+        val hiddenHost = column(this).apply { visibility = View.GONE }
+        trackCard.addView(hiddenHost, LinearLayout.LayoutParams(0, 0))
+        titleField = advancedField(hiddenHost, hiddenHost, "歌曲名", "")
+        singerField = advancedField(hiddenHost, hiddenHost, "歌手", "")
+        durationField = advancedField(hiddenHost, hiddenHost, "完整时长（秒）", "", number = true)
+        songIdField = advancedField(hiddenHost, hiddenHost, "平台 ID / songmid", "")
+        hashField = advancedField(hiddenHost, hiddenHost, "酷狗 hash", "")
+        albumIdField = advancedField(hiddenHost, hiddenHost, "专辑 ID", "")
+        contentIdField = advancedField(hiddenHost, hiddenHost, "咪咕 contentId", "")
+        copyrightIdField = advancedField(hiddenHost, hiddenHost, "咪咕 copyrightId", "")
 
-        val gridRow1 = row(this)
-        val gridRow2 = row(this)
-        val gridRow3 = row(this)
-        val gridRow4 = row(this)
-        titleField = advancedField(advancedInner, gridRow1, "歌曲名", "例如：测试歌曲")
-        singerField = advancedField(advancedInner, gridRow1, "歌手", "可留空")
-        durationField = advancedField(advancedInner, gridRow2, "完整时长（秒）", "例如：240", number = true)
-        songIdField = advancedField(advancedInner, gridRow2, "平台 ID / songmid", "对应渠道标识")
-        hashField = advancedField(advancedInner, gridRow3, "酷狗 hash", "32 位十六进制")
-        albumIdField = advancedField(advancedInner, gridRow3, "专辑 ID", "可留空")
-        contentIdField = advancedField(advancedInner, gridRow4, "咪咕 contentId", "可留空")
-        copyrightIdField = advancedField(advancedInner, gridRow4, "咪咕 copyrightId", "可留空")
-        listOf(gridRow1, gridRow2, gridRow3, gridRow4).forEachIndexed { index, rowView ->
-            advancedInner.addView(rowView, matchWrap().apply { if (index > 0) topMargin = ui.dp(10) })
-        }
-
-        // ═══ 4. 播放 ═══
-        content.addView(sectionTitle(this, ui, "播放"))
-
-        // 主操作单独成块：整页唯一的主色实心按钮
-        primaryActionButton = PillButton(this, ui, "获取真实播放 URL 并播放", "primary", 46) { runSourceTest() }
-        content.addView(primaryActionButton, matchWrap().apply { topMargin = ui.dp(10) })
+        // ═══ 4. 播放：两个动作放在标题行右侧 ═══
+        val playHeader = row(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        playHeader.addView(
+            UiTokens.textView(this, ui, "播放", 15f, 20f, ui.textMain, android.graphics.Typeface.BOLD),
+            weightRow(1f),
+        )
+        primaryActionButton = PillButton(this, ui, "取址播放", "primary", 32) { runSourceTest() }
+        playHeader.addView(primaryActionButton, wrapDp(ui, 32))
         actionButtons += primaryActionButton
-
-        claimButton = PillButton(this, ui, "领取额度（手动）", "tonal", 38) {
-            claimRightsManually()
-        }
-        content.addView(claimButton, matchWrap().apply { topMargin = ui.dp(10) })
-        content.addView(UiTokens.textView(this, ui, "与播放时的自动补领独立；会真实消耗当日额度。", 13f, 18f, ui.textSub),
-            matchWrapM(ui, top = 8))
+        claimButton = PillButton(this, ui, "领取额度", "tonal", 32) { claimRightsManually() }
+        playHeader.addView(claimButton, wrapDp(ui, 32).apply { marginStart = ui.dp(6) })
+        content.addView(playHeader, matchWrapM(ui, top = 20, bottom = 8))
 
         actionErrorView = UiTokens.textView(this, ui, "", 13f, 18f, ui.err)
         actionErrorView.visibility = View.GONE
@@ -506,7 +499,7 @@ class MainActivity : ComponentActivity() {
         // 播放面板
         val playbackCard = column(this).apply {
             background = ui.rounded(ui.cardBase, 20)
-            setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(14))
+            setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
         }
         content.addView(playbackCard, matchWrap().apply { topMargin = ui.dp(12) })
 
@@ -517,10 +510,17 @@ class MainActivity : ComponentActivity() {
         val urlActions = row(this)
         urlActions.addView(PillButton(this, ui, "复制地址", "tonal", 34) { copyResolvedUrl() }, weightRow(1f))
         urlActions.addView(PillButton(this, ui, "查看完整", "tonal", 34) { showResolvedUrl() }, weightRow(1f).apply { marginStart = ui.dp(8) })
-        urlCard.addView(urlActions, matchWrapM(ui, top = 10))
+        urlCard.addView(urlActions, matchWrapM(ui, top = 8))
 
+        // 时间行：左侧时间，右侧两枚纯图标控制（暂停/继续、从头开始）
+        val timeRow = row(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
         progressTime = UiTokens.textView(this, ui, "0:00 / 0:00", 15f, 20f, ui.textSub, mono = true)
-        playbackCard.addView(progressTime, matchWrapM(ui, top = 12))
+        timeRow.addView(progressTime, weightRow(1f))
+        playPauseIconRef = IconPillButton(this, ui, Glyph.PAUSE, 32) { togglePlayPause() }
+        timeRow.addView(playPauseIconRef, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)))
+        replayIconRef = IconPillButton(this, ui, Glyph.REPLAY, 32) { restartPlayback() }
+        timeRow.addView(replayIconRef, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { marginStart = ui.dp(8) })
+        playbackCard.addView(timeRow, matchWrapM(ui, top = 8))
 
         pillProgress = PillProgress(this, ui)
         pillProgress.onSeek = { fraction ->
@@ -532,18 +532,11 @@ class MainActivity : ComponentActivity() {
             }
         }
         playbackCard.addView(pillProgress, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(44),
-        ).apply { topMargin = ui.dp(2) })
-
-        val playerControls = row(this)
-        playPauseButton = PillButton(this, ui, "暂停", "tonal", 38) { togglePlayPause() }
-        playerControls.addView(playPauseButton, weightRow(1f))
-        restartButton = PillButton(this, ui, "从头开始", "tonal", 38) { restartPlayback() }
-        playerControls.addView(restartButton, weightRow(1f).apply { marginStart = ui.dp(8) })
-        playbackCard.addView(playerControls, matchWrapM(ui, top = 12))
+            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(28),
+        ).apply { topMargin = 0 })
 
         playbackStatus = UiTokens.textView(this, ui, "播放器尚未开始", 13f, 18f, ui.textSub)
-        playbackCard.addView(playbackStatus, matchWrapM(ui, top = 10))
+        playbackCard.addView(playbackStatus, matchWrapM(ui, top = 6))
     }
 
     /** 诊断页：筛选栏 + 独立滚动的等宽日志卡。 */
@@ -557,7 +550,7 @@ class MainActivity : ComponentActivity() {
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
         ))
 
-        diagPage.addView(headerBlock(this, ui, "请求诊断", "只在当前进程内存中，重启即清空"))
+        diagPage.addView(headerBlock(this, ui, "请求诊断"))
 
         // long: 诊断页原本与平台无关，切平台后看不出对应关系；这里显式标注当前平台。
         diagPlatformLine = UiTokens.textView(this, ui, "", 13f, 18f, ui.accentText).apply {
@@ -614,7 +607,7 @@ class MainActivity : ComponentActivity() {
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
         ))
 
-        content.addView(headerBlock(this, ui, "设置", "环境事实与数据清理；不提供虚构开关"))
+        content.addView(headerBlock(this, ui, "设置"))
 
         // —— 当前解析源 ——
         content.addView(sectionTitle(this, ui, "当前解析源"))
@@ -747,7 +740,8 @@ class MainActivity : ComponentActivity() {
         loadedSourceText = null
         loadedSourceLabel = ""
         loadedSourceSha = ""
-        setSourceStatus("未获取", "plain")
+        loadedSourceUrl = ""
+        setSourceStatus("未加载", "plain")
         updateClaimButton()
         refreshSettingsFacts()
         Toast.makeText(this, "已清空已加载源", Toast.LENGTH_SHORT).show()
@@ -852,14 +846,14 @@ class MainActivity : ComponentActivity() {
         val loaded = !loadedSourceText.isNullOrBlank()
         val provider = currentProvider
         if (!loaded) {
-            setSourceStatus("未获取", "plain")
+            setSourceStatus("未加载", "plain")
             return
         }
         val mismatched = loadedSourceProviderId.isNotEmpty() && loadedSourceProviderId != provider.sourceId
         if (mismatched) {
-            setSourceStatus("源不匹配（${sourceProviderTitle(loadedSourceProviderId)}的源）", "err")
+            setSourceStatus("源不匹配：这是 ${sourceProviderTitle(loadedSourceProviderId)} 的源", "err")
         } else {
-            setSourceStatus(loadedSourceLabel.substringAfterLast('/'), "ok")
+            setSourceStatus(loadedSourceUrl.ifBlank { loadedSourceLabel }, "ok")
         }
     }
 
@@ -891,13 +885,14 @@ class MainActivity : ComponentActivity() {
         refreshSourceReadiness()
         checkSourceMatchesProvider()
         renderRestoredTrack()
+        refreshSourceReadiness()
         updateDiagPlatformLabel()
     }
 
     /** 恢复该平台上次选中的曲目，并回填到高级参数字段。 */
     private fun renderRestoredTrack() {
         val track = selectedTrack
-        renderTrackResults(emptyList())
+        renderSelectedTrack()
         if (track == null) {
             if (::searchStatus.isInitialized) searchStatus.text = "先搜索并选歌，或展开高级参数手动填写。"
             return
@@ -921,6 +916,7 @@ class MainActivity : ComponentActivity() {
         state.sourceText = loadedSourceText
         state.sourceLabel = loadedSourceLabel
         state.sourceSha = loadedSourceSha
+        state.sourceUrl = loadedSourceUrl
         state.track = selectedTrack
         state.qualityIndex = qualityIndex
         state.resolvedUrl = lastResolvedUrl
@@ -933,6 +929,7 @@ class MainActivity : ComponentActivity() {
         loadedSourceText = state.sourceText
         loadedSourceLabel = state.sourceLabel
         loadedSourceSha = state.sourceSha
+        loadedSourceUrl = state.sourceUrl
         loadedSourceProviderId = if (state.sourceText != null) providerId else ""
         selectedTrack = state.track
         lastResolvedUrl = state.resolvedUrl
@@ -1215,29 +1212,50 @@ class MainActivity : ComponentActivity() {
      * long: 之前只有取址会在点击后抛错，搜索仍会照常发网络请求；
      * 这里把"没源"变成一个明确的界面状态：输入框、搜索、取址一并置灰并给出原因。
      */
+    /**
+     * 是否已经指定了要验证的曲目。
+     *
+     * long: 手动填写高级参数也算——只要能定位到具体曲目（有 ID/hash/contentId）就允许取址；
+     * 只有歌名没有 ID 时不算，因为多数平台按 ID 取址，纯标题会必然失败。
+     */
+    private fun hasTargetTrack(): Boolean {
+        if (selectedTrack != null) return true
+        if (!::songIdField.isInitialized) return false
+        val byId = songIdField.text.toString().isNotBlank()
+        val byHash = ::hashField.isInitialized && hashField.text.toString().isNotBlank()
+        val byContent = ::contentIdField.isInitialized && contentIdField.text.toString().isNotBlank()
+        return byId || byHash || byContent
+    }
+
+    /**
+     * 就绪态联动：源已加载 + 已指定曲目，才能搜索/取址。
+     *
+     * long: 三个平台用同一套判断，避免"酷狗能点、酷我没选歌也能点"这类不一致。
+     */
     private fun refreshSourceReadiness() {
-        val ready = !loadedSourceText.isNullOrBlank()
+        val sourceReady = !loadedSourceText.isNullOrBlank()
+        val trackReady = sourceReady && hasTargetTrack()
         if (::searchInputRef.isInitialized) {
-            searchInputRef.field.isEnabled = ready
-            searchInputRef.field.alpha = if (ready) 1f else 0.5f
+            searchInputRef.field.isEnabled = sourceReady
+            searchInputRef.field.alpha = if (sourceReady) 1f else 0.5f
         }
         if (::searchButton.isInitialized) {
-            searchButton.isEnabled = ready && !busy
+            searchButton.isEnabled = sourceReady && !busy
             searchButton.alpha = if (searchButton.isEnabled) 1f else 0.45f
         }
         if (::primaryActionButton.isInitialized) {
-            primaryActionButton.isEnabled = ready && !busy
+            primaryActionButton.isEnabled = trackReady && !busy
             primaryActionButton.alpha = if (primaryActionButton.isEnabled) 1f else 0.45f
         }
         if (::searchStatus.isInitialized) {
-            searchStatus.text = if (ready) {
-                "先搜索并选歌，或展开高级参数手动填写。"
-            } else {
-                "请先在上方加载解析源，之后才能搜索与取址。"
+            searchStatus.text = when {
+                !sourceReady -> "请先在上方加载解析源，之后才能搜索与取址。"
+                selectedTrack == null && !hasTargetTrack() -> "请先搜索并选歌，或展开高级参数填写曲目 ID。"
+                else -> "已选：${selectedTrack?.toString() ?: "高级参数"}"
             }
         }
         if (::claimButton.isInitialized) {
-            claimButton.isEnabled = ready && !busy
+            claimButton.isEnabled = sourceReady && !busy
             claimButton.alpha = if (claimButton.isEnabled) 1f else 0.45f
         }
     }
@@ -1544,7 +1562,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     setSourceStatus("获取中…", "loading")
                     val text = withContext(Dispatchers.IO) { downloadSource(url) }
-                    loadSourceText(text, file)
+                    loadSourceText(text, file, url)
                     return@launch
                 } catch (error: Throwable) {
                     if (error is CancellationException) throw error
@@ -1581,14 +1599,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun loadSourceText(text: String, label: String) {
+    private fun loadSourceText(text: String, label: String, sourceUrl: String = "") {
         lifecycleScope.launch {
             try {
                 loadedSourceText = text
                 loadedSourceLabel = label
                 loadedSourceSha = sha256(text)
+                loadedSourceUrl = sourceUrl
                 loadedSourceProviderId = currentProvider.sourceId
-                setSourceStatus(label.substringAfterLast('/'), "ok")
+                setSourceStatus(loadedSourceUrl.ifBlank { label }, "ok")
                 refreshSourceReadiness()
                         refreshSettingsFacts()
                 appendTrace("解析源已加载：$label（SHA-256 ${loadedSourceSha.take(16)}）")
@@ -1774,14 +1793,13 @@ class MainActivity : ComponentActivity() {
     private fun syncPlaybackControls() {
         val instance = player
         val hasMedia = instance != null && instance.mediaItemCount > 0
-        if (::playPauseButton.isInitialized) {
-            playPauseButton.text = if (instance?.isPlaying == true) "暂停" else "继续"
-            playPauseButton.isEnabled = hasMedia
-            playPauseButton.alpha = if (hasMedia) 1f else 0.45f
+        val playing = instance?.isPlaying == true
+        if (::playPauseIconRef.isInitialized) {
+            playPauseIconRef.setGlyph(if (playing) Glyph.PAUSE else Glyph.PLAY)
+            playPauseIconRef.isEnabled = hasMedia
         }
-        if (::restartButton.isInitialized) {
-            restartButton.isEnabled = hasMedia
-            restartButton.alpha = if (hasMedia) 1f else 0.45f
+        if (::replayIconRef.isInitialized) {
+            replayIconRef.isEnabled = hasMedia
         }
     }
 
@@ -1911,10 +1929,9 @@ class MainActivity : ComponentActivity() {
                 val tracks = withContext(Dispatchers.IO) { TrackSearch(::appendTrace).search(provider, query, cookie) }
                 if (tracks.isEmpty()) {
                     searchStatus.text = "没有匹配到歌曲，换个关键词或手动填高级参数。"
-                    renderTrackResults(emptyList())
                 } else {
-                    searchStatus.text = "找到 ${tracks.size} 首，点选其一即可。"
-                    renderTrackResults(tracks)
+                    searchStatus.text = "找到 ${tracks.size} 首，请在弹框中选择。"
+                    showTrackPicker(tracks)
                 }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
@@ -1925,47 +1942,192 @@ class MainActivity : ComponentActivity() {
     }
 
     /** 曲目区渲染：有搜索结果就列行，选中后就显示已选卡。 */
-    private fun renderTrackResults(tracks: List<TestTrack>) {
+    /**
+     * 只渲染"已选曲目卡"。搜索结果不再追加到页面，改用弹框选择。
+     */
+    private fun renderSelectedTrack() {
         if (!::trackResultHost.isInitialized) return
         trackResultHost.removeAllViews()
-        val chosen = selectedTrack
-        if (tracks.isEmpty() && chosen == null) return
-        if (tracks.isEmpty() && chosen != null) {
-            val card = column(this).apply {
-                background = ui.rounded(ui.blockBase, 20)
-                setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
-            }
-            val topRow = row(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
-            topRow.addView(UiTokens.textView(this, ui, chosen.name, 17f, 22f, ui.textMain, android.graphics.Typeface.BOLD), weightRow(1f))
-            topRow.addView(UiTokens.textView(this, ui, "更换", 13f, 18f, ui.accentText).apply {
-                background = ui.pill(ui.accentBg)
-                setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6))
-                isClickable = true
-                setOnClickListener { selectedTrack = null; renderTrackResults(emptyList()); searchStatus.text = "已清空所选曲目。" }
-            })
-            card.addView(topRow, matchWrap())
-            card.addView(UiTokens.textView(this, ui,
-                "${chosen.singer} · ${chosen.seconds / 60}:${(chosen.seconds % 60).toString().padStart(2, '0')}",
-                15f, 20f, ui.textSub), matchWrap().apply { topMargin = ui.dp(2) })
-            trackResultHost.addView(card, matchWrap())
-            return
+        val chosen = selectedTrack ?: return
+        val card = column(this).apply {
+            background = ui.rounded(ui.blockBase, 20)
+            setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
         }
+        val topRow = row(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        topRow.addView(UiTokens.textView(this, ui, chosen.name, 17f, 22f, ui.textMain, android.graphics.Typeface.BOLD), weightRow(1f))
+        val actionColumn = column(this).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL }
+        actionColumn.addView(UiTokens.textView(this, ui, "更换", 13f, 18f, ui.accentText).apply {
+            gravity = android.view.Gravity.CENTER
+            background = ui.pill(ui.accentBg)
+            setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6))
+            isClickable = true
+            setOnClickListener {
+                selectedTrack = null
+                renderSelectedTrack()
+                searchStatus.text = "已清空所选曲目。"
+                refreshSourceReadiness()
+            }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, ui.dp(30)))
+        // long: 原来的高级参数编辑区改由这里查看，只读弹框，避免误改影响取址。
+        actionColumn.addView(UiTokens.textView(this, ui, "更多信息", 12f, 16f, ui.textSub).apply {
+            gravity = android.view.Gravity.CENTER
+            setPadding(ui.dp(8), ui.dp(8), ui.dp(8), 0)
+            isClickable = true
+            setOnClickListener { showTrackInfoDialog(chosen) }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, ui.dp(30)))
+        topRow.addView(actionColumn)
+        card.addView(topRow, matchWrap())
+        card.addView(UiTokens.textView(this, ui,
+            "${chosen.singer} · ${chosen.seconds / 60}:${(chosen.seconds % 60).toString().padStart(2, '0')}",
+            15f, 20f, ui.textSub), matchWrap().apply { topMargin = ui.dp(2) })
+        trackResultHost.addView(card, matchWrap())
+    }
+
+    /**
+     * 「更多信息」只读弹框：展示当前曲目用于取址的全部字段。
+     *
+     * long: 字段来自搜索结果的自动回填，只读展示避免误改；需要复制时支持长按。
+     */
+    private fun showTrackInfoDialog(track: TestTrack) {
+        val fields = listOf(
+            "歌曲名" to track.name,
+            "歌手" to track.singer,
+            "完整时长" to "${track.seconds} 秒",
+            "平台 ID / songmid" to songIdField.text.toString(),
+            "酷狗 hash" to hashField.text.toString(),
+            "专辑 ID" to albumIdField.text.toString(),
+            "咪咕 contentId" to contentIdField.text.toString(),
+            "咪咕 copyrightId" to copyrightIdField.text.toString(),
+        ).filter { it.second.isNotBlank() }
+
+        val dialog = android.app.Dialog(this)
+        val container = column(this).apply {
+            background = ui.rounded(ui.cardBase, 24)
+            setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(8))
+        }
+
+        val titleRow = row(this).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(16), ui.dp(12), ui.dp(8), ui.dp(8))
+        }
+        titleRow.addView(UiTokens.textView(this, ui, "曲目信息", 17f, 22f, ui.textMain, android.graphics.Typeface.BOLD), weightRow(1f))
+        titleRow.addView(android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ui.dp(40), ui.dp(40))
+            addView(glyphView(this@MainActivity, ui, Glyph.CLOSE, 20, ui.textSub).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply {
+                    gravity = android.view.Gravity.CENTER
+                }
+            })
+            isClickable = true
+            setOnClickListener { dialog.dismiss() }
+        })
+        container.addView(titleRow, matchWrap())
+
+        val scroll = ScrollView(this)
+        val list = column(this).apply { setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(8)) }
+        val group = groupCard(this, ui)
+        fields.forEachIndexed { index, (label, value) ->
+            val item = column(this).apply {
+                setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10))
+                setOnLongClickListener {
+                    copyToClipboard(value, "已复制 $label")
+                    true
+                }
+            }
+            item.addView(UiTokens.textView(this, ui, label, 12f, 16f, ui.textSub))
+            item.addView(UiTokens.textView(this, ui, value, 15f, 20f, ui.textMain, mono = true)
+                .margin(ui, top = 2))
+            group.addView(item)
+            if (index < fields.lastIndex) {
+                group.addView(View(this).apply { setBackgroundColor(ui.divider) },
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dpf(0.6f).toInt().coerceAtLeast(1))
+                        .apply { marginStart = ui.dp(14); marginEnd = ui.dp(14) })
+            }
+        }
+        list.addView(group, matchWrap())
+        scroll.addView(list)
+        container.addView(scroll, matchWrap())
+
+        dialog.setContentView(container)
+        dialog.window?.let { window ->
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            val metrics = resources.displayMetrics
+            window.setLayout((metrics.widthPixels * 0.88f).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        dialog.show()
+    }
+
+    /**
+     * 搜索结果用弹框呈现。
+     *
+     * long: 列表长时不再把页面撑高、也不与下方音质/播放区抢空间；
+     * 弹框沿用同一套令牌（圆角 24、卡片底、列表行 56），选中即关闭。
+     */
+    private fun showTrackPicker(tracks: List<TestTrack>) {
+        if (tracks.isEmpty()) return
+        val dialog = android.app.Dialog(this)
+        val container = column(this).apply {
+            background = ui.rounded(ui.cardBase, 24)
+            setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(12))
+        }
+
+        // 标题栏
+        val titleRow = row(this).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(16), ui.dp(12), ui.dp(8), ui.dp(8))
+        }
+        titleRow.addView(UiTokens.textView(this, ui, "选择曲目 · ${currentProvider.title}", 17f, 22f, ui.textMain, android.graphics.Typeface.BOLD), weightRow(1f))
+        titleRow.addView(android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ui.dp(40), ui.dp(40))
+            addView(glyphView(this@MainActivity, ui, Glyph.CLOSE, 20, ui.textSub).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply {
+                    gravity = android.view.Gravity.CENTER
+                }
+            })
+            isClickable = true
+            setOnClickListener { dialog.dismiss() }
+        })
+        container.addView(titleRow, matchWrap())
+
+        container.addView(UiTokens.textView(this, ui, "共 ${tracks.size} 首，点选其一", 13f, 18f, ui.textSub)
+            .apply { setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(8)) }, matchWrap())
+
+        // 列表（独立滚动）
+        val scroll = ScrollView(this)
+        val list = column(this).apply { setPadding(ui.dp(8), 0, ui.dp(8), 0) }
         val group = groupCard(this, ui)
         tracks.forEachIndexed { index, track ->
             val rowView = ListRow(this, ui, Glyph.PLAY, track.name,
                 "${track.singer} · ${track.seconds / 60}:${(track.seconds % 60).toString().padStart(2, '0')}") {
                 chooseTrack(track)
+                dialog.dismiss()
             }
             group.addView(rowView)
             if (index < tracks.lastIndex) group.addView(rowView.divider())
         }
-        trackResultHost.addView(group, matchWrap())
+        list.addView(group, matchWrap())
+        scroll.addView(list)
+        container.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f,
+        ).apply { topMargin = ui.dp(2) })
+
+        dialog.setContentView(container)
+        dialog.window?.let { window ->
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            val metrics = resources.displayMetrics
+            window.setLayout(
+                (metrics.widthPixels * 0.92f).toInt(),
+                (metrics.heightPixels * 0.62f).toInt(),
+            )
+        }
+        dialog.show()
     }
 
     private fun chooseTrack(track: TestTrack) {
         selectedTrack = track
         searchStatus.text = "已选：$track"
-        renderTrackResults(emptyList())
+        renderSelectedTrack()
+        refreshSourceReadiness()
         titleField.setText(track.name)
         singerField.setText(track.singer)
         durationField.setText(track.seconds.toString())

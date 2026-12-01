@@ -15,11 +15,13 @@ import kotlin.math.max
  * long: 这里只做外观与状态呈现；业务状态由 MainActivity 持有并回灌，控件不自行推断业务。
  */
 
-/** 页标题行：24/30 w600 + 副标题 13/18。 */
-fun headerBlock(context: Context, t: UiTokens, title: String, subtitle: String): LinearLayout =
+/** 页标题行：24/30 w600；副标题为空时不占位。 */
+fun headerBlock(context: Context, t: UiTokens, title: String, subtitle: String = ""): LinearLayout =
     column(context).apply {
         addView(UiTokens.textView(context, t, title, 24f, 30f, t.textMain, Typeface.BOLD))
-        addView(UiTokens.textView(context, t, subtitle, 13f, 18f, t.textSub).margin(t, top = 2))
+        if (subtitle.isNotBlank()) {
+            addView(UiTokens.textView(context, t, subtitle, 13f, 18f, t.textSub).margin(t, top = 2))
+        }
     }
 
 /** 分区标题：15/20 w600，上 20 下 8；首块可传 top=0。 */
@@ -515,6 +517,31 @@ class PillInput(
         leadingSlot.removeAllViews()
         leadingSlot.addView(glyphView(context, t, glyph, 20, t.textSub))
     }
+
+    /**
+     * 在输入框内部右侧放一个动作按钮，把"输入 + 执行"合成同一个控件。
+     *
+     * long: 搜索这类"填完立刻触发"的动作不需要独立一行按钮；内嵌后少一行、少一次视线跳转。
+     */
+    fun setTrailingAction(label: String, onClick: () -> Unit): TextView {
+        val action = UiTokens.textView(context, t, label, 13f, 18f, t.onAccent, Typeface.BOLD).apply {
+            gravity = Gravity.CENTER
+            background = t.pill(t.accent)
+            setPadding(t.dp(12), 0, t.dp(12), 0)
+            isClickable = true
+            minimumHeight = t.dp(30)
+            minHeight = t.dp(30)
+            setOnClickListener { onClick() }
+        }
+        addView(action, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, t.dp(30),
+        ).apply { marginEnd = t.dp(4) })
+        trailingAction = action
+        return action
+    }
+
+    var trailingAction: TextView? = null
+        private set
 }
 
 /** 日志行：等宽 12/18，左侧 3dp 竖条标记成功/失败。 */
@@ -597,8 +624,8 @@ class PillProgress(context: Context, val t: UiTokens) : View(context) {
 
     init {
         // long: 视觉只占 8dp，但要靠透明内边距把触点抬到 44dp，符合最小触控尺寸。
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, t.dp(44))
-        setPadding(0, t.dp(18), 0, t.dp(18))
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, t.dp(28))
+        setPadding(0, t.dp(10), 0, t.dp(10))
         isClickable = true
         setOnTouchListener { view, event ->
             val usable = (view.width - view.paddingLeft - view.paddingRight).coerceAtLeast(1)
@@ -872,5 +899,52 @@ class TabBar(
             indicators[i].setBackgroundColor(if (selected) t.accent else android.graphics.Color.TRANSPARENT)
             cell.alpha = 1f
         }
+    }
+}
+
+/**
+ * 纯图标按钮：圆形浅底 + 线性图标，不带任何文字。
+ *
+ * long: 用在空间紧张处（如播放控制行）。触点仍按 44dp 保证可点。
+ */
+class IconPillButton(
+    context: Context,
+    val t: UiTokens,
+    glyph: String,
+    sizeDp: Int = 36,
+    private val onClick: () -> Unit,
+) : android.widget.FrameLayout(context) {
+    private val glyphView: GlyphView
+
+    init {
+        layoutParams = LinearLayout.LayoutParams(t.dp(sizeDp + 8), t.dp(sizeDp + 8))
+        background = t.pill(t.blockBase)
+        isClickable = true
+        isFocusable = true
+        glyphView = glyphView(context, t, glyph, sizeDp - 14, t.textMain).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(t.dp(sizeDp - 14), t.dp(sizeDp - 14)).apply {
+                gravity = Gravity.CENTER
+            }
+        }
+        addView(glyphView)
+        setOnClickListener { if (isEnabled) onClick() }
+    }
+
+    /**
+     * 运行时换图标（暂停 ↔ 播放）。
+     *
+     * long: 只替换内部的 GlyphView，按钮尺寸与背景保持不变，避免切换时布局跳动。
+     */
+    fun setGlyph(glyph: String) {
+        val side = t.dp(32 - 14)
+        removeAllViews()
+        addView(glyphView(context, t, glyph, 32 - 14, t.textMain).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(side, side).apply { gravity = Gravity.CENTER }
+        })
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        alpha = if (enabled) 1f else 0.4f
     }
 }
